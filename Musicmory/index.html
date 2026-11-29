@@ -1,0 +1,720 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#12201A"><meta name="apple-mobile-web-app-capable" content="yes"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<title>Musicmory</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<script>
+  // 저장된 색상·화면 구성을 첫 화면이 그려지기 전에 적용한다.
+  (function () {
+    var r = document.documentElement, skin = null, layout = null;
+    try { skin = localStorage.getItem('sf-skin'); layout = localStorage.getItem('sf-layout'); } catch (e) {}
+    var dark = r.dataset.theme ? r.dataset.theme === 'dark' : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    r.dataset.skin = skin || (dark ? 'mint' : 'ivory');
+    r.dataset.layout = layout || 'basic';
+  })();
+</script>
+<style>
+  /* 배치: 보면대. 위에는 이름·탭, 가운데는 종이 악보, 아래는 손이 닿는 연주 조작대.
+     색상은 사용자가 고르는 8가지 스킨(data-skin). 종이는 어느 스킨에서나 밝은 색. */
+  :root {
+    --bg: #12201A; --surface: #1B2D24; --surface-2: #25402F; --line: #33503F; --ink: #F3F5ED; --muted: #9CB6A5;
+    --accent: #B4F2D3; --accent-ink: #10271C; --accent-soft: #2B4A3A; --paper: #F3F0E7; --band: rgba(46, 160, 110, 0.17); --playline: #1E9E68;
+    --ok: #7FE0A8; --ok-soft: #1F4532; --warn: #FFB08F;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 10px 28px rgba(0, 0, 0, 0.22);
+    --font-body: "DM Sans", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "PingFang SC", "Hiragino Sans", system-ui, sans-serif;
+    --font-brand: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+    --gutter-l: max(16px, env(safe-area-inset-left, 0px));
+    --gutter-r: max(16px, env(safe-area-inset-right, 0px));
+    color-scheme: dark;
+  }
+  :root[data-skin="ivory"] {
+    --bg: #E9E4D6; --surface: #F7F4EA; --surface-2: #DFDFD0; --line: #CBC8B6; --ink: #23362F; --muted: #5A7066;
+    --accent: #345A50; --accent-ink: #FFFFFF; --accent-soft: #D6E0D5; --paper: #FFFDF5; --band: rgba(52, 90, 80, 0.14); --playline: #345A50;
+    --ok: #2C7A55; --ok-soft: #D3E8DA; --warn: #B5522D; --shadow: 0 1px 2px rgba(35, 54, 47, 0.08), 0 8px 22px rgba(35, 54, 47, 0.08); color-scheme: light;
+  }
+  :root[data-skin="blue"] {
+    --bg: #0E253E; --surface: #173653; --surface-2: #1F4467; --line: #2C5479; --ink: #F2FAFF; --muted: #ACC7DA;
+    --accent: #75C5FF; --accent-ink: #082035; --accent-soft: #23527C; --paper: #F4F8FB; --band: rgba(40, 140, 220, 0.16); --playline: #1F86D6;
+    --ok: #7FE0B0; --ok-soft: #1B4A4A; --warn: #FFB08F; color-scheme: dark;
+  }
+  :root[data-skin="white"] {
+    --bg: #F4F7F9; --surface: #FFFFFF; --surface-2: #EAF0F4; --line: #D5DEE5; --ink: #172B37; --muted: #5C707C;
+    --accent: #176F9B; --accent-ink: #FFFFFF; --accent-soft: #DCECF5; --paper: #FFFFFF; --band: rgba(23, 111, 155, 0.13); --playline: #176F9B;
+    --ok: #1B8556; --ok-soft: #DDF1E7; --warn: #BC4E27; --shadow: 0 1px 2px rgba(23, 43, 55, 0.06), 0 8px 22px rgba(23, 43, 55, 0.07); color-scheme: light;
+  }
+  :root[data-skin="cobalt"] {
+    --bg: #F3F1ED; --surface: #FBFAF8; --surface-2: #ECE9E4; --line: #DAD6CF; --ink: #121418; --muted: #5F636B;
+    --accent: #1D3DF5; --accent-ink: #FFFFFF; --accent-soft: #DDE2FF; --paper: #FBFAF8; --band: rgba(29, 61, 245, 0.13); --playline: #1D3DF5;
+    --ok: #1B8556; --ok-soft: #DDF1E7; --warn: #C2452B; --shadow: 0 1px 2px rgba(18, 20, 24, 0.05), 0 8px 22px rgba(18, 20, 24, 0.06); color-scheme: light;
+  }
+  :root[data-skin="violet"] {
+    --bg: #211E2E; --surface: #2B273B; --surface-2: #393151; --line: #473E63; --ink: #F5F0FF; --muted: #AFA3C8;
+    --accent: #CFB8FF; --accent-ink: #201735; --accent-soft: #443A68; --paper: #F5F0F8; --band: rgba(140, 100, 230, 0.16); --playline: #7C55E0;
+    --ok: #8FE3B5; --ok-soft: #2A4A45; --warn: #FFB08F; color-scheme: dark;
+  }
+  :root[data-skin="coral"] {
+    --bg: #2B2221; --surface: #3A2B28; --surface-2: #4B3631; --line: #5C443E; --ink: #FFF2EA; --muted: #C9ADA4;
+    --accent: #FFA98C; --accent-ink: #33160C; --accent-soft: #5A3C33; --paper: #FFF2E8; --band: rgba(240, 120, 80, 0.18); --playline: #E8683C;
+    --ok: #8FE3B5; --ok-soft: #2F4A3E; --warn: #FFD27A; color-scheme: dark;
+  }
+  :root[data-skin="amber"] {
+    --bg: #141211; --surface: #1F1C1A; --surface-2: #2B2623; --line: #3D3631; --ink: #F3EEE8; --muted: #ABA197;
+    --accent: #F2A54A; --accent-ink: #231405; --accent-soft: #40301B; --paper: #F6F1E9; --band: rgba(242, 165, 74, 0.22); --playline: #D9822B;
+    --ok: #8FE3B5; --ok-soft: #26402F; --warn: #FF9A85; color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+  h1, h2, p { margin: 0; }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); }
+
+  /* 머리띠 */
+  .top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .top-in { display: flex; align-items: center; gap: 10px 14px; padding-block: 10px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-brand); font-style: italic; font-weight: 600; font-size: 25px; line-height: 1; letter-spacing: 0.01em; margin-right: auto; }
+  .brand svg { width: 20px; height: 24px; fill: var(--accent); flex: none; }
+  .brand i { width: 1px; height: 20px; background: var(--line); }
+  .tabs { display: flex; gap: 2px; order: 3; flex: 1 1 100%; }
+  .tabs a { flex: 1 1 0; text-align: center; padding: 8px 10px; border-radius: 999px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; }
+  .tabs a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); }
+  .roundbtn { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: transparent; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .roundbtn svg { width: 18px; height: 18px; fill: currentColor; }
+  @media (min-width: 720px) {
+    .tabs { order: 0; flex: 0 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+    .tabs a { flex: none; padding: 7px 18px; }
+  }
+
+  main { padding-block: 16px 210px; }
+  main.no-transport { padding-bottom: 40px; }
+
+  /* 버튼 */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 14px; white-space: nowrap; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+  .btn.danger { color: var(--warn); }
+  .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+  .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+  .stepper .lab { padding: 0 2px 0 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .stepper button { width: 38px; height: 40px; border: 0; background: transparent; font-size: 18px; line-height: 1; }
+  .stepper button:hover { background: var(--surface-2); }
+  .stepper output { min-width: 58px; padding: 0 4px; text-align: center; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+  select, input[type="text"], input[type="number"] { min-height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 10px; min-width: 0; }
+  input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; }
+
+  /* 악보 화면 */
+  .scorehead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; margin-bottom: 10px; }
+  .titles { min-width: 0; flex: 1 1 240px; }
+  .titles h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; }
+  .titles p { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: 12px; font-weight: 600; margin-right: 6px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .menu-anchor { position: relative; }
+  .menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 7; width: min(300px, 84vw); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .menu button { text-align: left; border: 0; background: transparent; padding: 10px 12px; border-radius: 9px; font-size: 14px; font-weight: 600; }
+  .menu button:hover { background: var(--surface-2); }
+  .menu p { padding: 6px 12px 8px; font-size: 12px; color: var(--muted); }
+
+  .sections { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+  .chip { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .chip small { font-weight: 500; color: var(--muted); margin-left: 6px; font-variant-numeric: tabular-nums; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .chip[aria-pressed="true"] small { color: inherit; opacity: 0.75; }
+  .chip.ghost { border-style: dashed; background: transparent; color: var(--muted); }
+  .secform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  .secform label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .secform input[type="number"] { width: 84px; }
+  .secform input[type="text"] { width: 150px; }
+
+  .panel, .card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  .panel { margin-bottom: 10px; }
+  /* 수정·메모 도구는 악보를 내려도 머리띠 아래에 붙어 있다 */
+  #panel-edit, #panel-ink { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--head-h, 60px) + 6px); z-index: 6; box-shadow: var(--shadow); padding: 10px; gap: 8px; }
+  #panel-edit .row, #panel-ink .row { gap: 6px; }
+  #panel-edit .btn, #panel-ink .btn { min-height: 36px; padding: 0 10px; font-size: 13px; }
+  #panel-edit.has-sel .hint { display: none; }
+  .panel h2, .card h2 { font-size: 15px; font-weight: 700; }
+  .panel textarea { width: 100%; min-height: 96px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 10px; font: inherit; resize: vertical; }
+  .inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .inline input[type="text"] { width: 110px; }
+  .create { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .mixer { position: fixed; left: 0; right: 0; z-index: 8; bottom: 0; pointer-events: none; }
+  .mixer-in { pointer-events: auto; max-width: 460px; margin: 0 auto 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 14px; display: flex; flex-direction: column; gap: 10px; margin-left: max(var(--gutter-l), calc((100% - 460px) / 2)); margin-right: max(var(--gutter-r), calc((100% - 460px) / 2)); }
+  .mixrow { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 10px; font-size: 13px; font-weight: 600; }
+  .mixrow .chip { justify-self: start; }
+  .roundbtn.small { width: 30px; height: 30px; color: var(--ink); }
+  .roundbtn.small svg { width: 14px; height: 14px; }
+  #sheet.editing { cursor: crosshair; }
+
+  .hud { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-variant-numeric: tabular-nums; }
+  .hud .big { font-size: 22px; font-weight: 700; color: var(--accent); line-height: 1.1; }
+  .hud .lab { font-size: 11px; color: var(--muted); margin-right: 5px; letter-spacing: 0.04em; }
+  .hud .val { font-size: 15px; font-weight: 600; }
+  .hud .chords { margin-left: auto; }
+  .hud-pick { min-height: 34px; border-radius: 10px; padding: 0 6px; font-weight: 700; font-size: 15px; background: var(--surface-2); }
+  .stepper.slim { border-radius: 10px; background: var(--surface-2); }
+  .stepper.slim button { width: 30px; height: 34px; }
+  .stepper.slim output { min-width: 74px; font-size: 15px; font-weight: 700; }
+  .stepper.slim output small { font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .stepper.slim input { width: 82px; min-height: 30px; border-radius: 8px; text-align: center; font-weight: 700; padding: 0 4px; }
+  #ink { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+  #marks i { position: absolute; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; z-index: 2; }
+  #marks i.ok { background: #1B8556; } #marks i.off { background: #C98A00; } #marks i.miss { background: #C2452B; }
+  #view-mode { min-height: 40px; font-weight: 600; font-size: 14px; }
+  #panel-listen { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--head-h, 60px) + 6px); z-index: 6; box-shadow: var(--shadow); }
+  #selbox { position: absolute; z-index: 3; border: 2px solid var(--playline); border-radius: 8px; background: var(--band); cursor: ns-resize; touch-action: none; }
+  #inline-edit { position: absolute; z-index: 4; width: 120px; min-height: 30px; border-radius: 8px; border: 2px solid var(--playline); background: #fff; color: #111; padding: 0 6px; font-size: 14px; }
+  .composer { position: relative; z-index: 1; margin: 6px 14px 0; text-align: right; }
+  .composer button { border: 0; background: transparent; color: #4B5560; font-size: 12px; padding: 4px 2px; }
+  .secbar { flex: 1 1 100%; display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+  .secbar .chip { flex: none; }
+  .chip b { display: inline-block; min-width: 18px; margin-right: 6px; padding: 0 4px; border-radius: 6px; background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 700; text-align: center; }
+  .chip[aria-pressed="true"] b { background: transparent; color: inherit; opacity: 0.8; }
+  .mixrow .chip[aria-pressed="true"]::before { content: "✓ "; }
+  .swatches { display: inline-flex; gap: 6px; align-items: center; }
+  .swatches button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
+  .swatches button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .secform.mixer-in { flex-direction: row; flex-wrap: wrap; align-items: flex-end; margin-bottom: 8px; }
+  .hud .chords .val { color: var(--accent); }
+
+  .paper { position: relative; background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); padding: 8px 4px 16px; min-height: 240px; overflow: hidden; }
+  .paper.drag { outline: 2px dashed var(--accent); outline-offset: -6px; }
+  #sheet { cursor: pointer; position: relative; z-index: 1; }
+  #sheet svg { display: block; max-width: 100%; }
+  #band { position: absolute; left: 0; right: 0; background: var(--band); pointer-events: none; transition: top 0.18s ease; }
+  #playhead { position: absolute; width: 3px; margin-left: -1.5px; background: var(--playline); border-radius: 2px; box-shadow: 0 0 10px var(--band); pointer-events: none; z-index: 2; transition: left 0.07s linear, top 0.07s linear; }
+  #sheet-status { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #5C665F; background: var(--paper); }
+  .hint { color: var(--muted); font-size: 13px; }
+  .scorehint { margin-top: 10px; }
+
+  /* 연주 조작대 */
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--bg); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .dock-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; padding-block: 8px 10px; }
+  .progress { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .controls { display: flex; align-items: center; gap: 6px; flex: 1 1 340px; max-width: 460px; }
+  .tile { flex: 1 1 0; min-width: 0; height: 56px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: clamp(9.5px, 2.6vw, 11px); font-weight: 600; padding: 0 1px; }
+  .tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .tile[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .play { width: 60px; height: 60px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: inline-flex; align-items: center; justify-content: center; flex: none; box-shadow: var(--shadow); }
+  .play svg { width: 26px; height: 26px; fill: currentColor; }
+  .adjust { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+  /* 설정 */
+  .sheet { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.45); display: flex; align-items: flex-end; justify-content: center; }
+  .sheet-panel { width: min(100%, 460px); max-height: 88%; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 22px 22px 0 0; padding: 18px var(--gutter-r) calc(20px + env(safe-area-inset-bottom, 0px)) var(--gutter-l); display: flex; flex-direction: column; gap: 16px; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; }
+  .sheet-head h2 { font-size: 17px; font-weight: 700; }
+  .field { display: flex; flex-direction: column; gap: 8px; }
+  .field > span, .field > label { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.03em; }
+  .skins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .skin { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border-radius: 12px; border: 1px solid var(--line); background: transparent; font-size: 13px; font-weight: 600; text-align: left; min-width: 0; }
+  .skin i { width: 24px; height: 24px; border-radius: 50%; flex: none; border: 1px solid var(--line); }
+  .skin span { min-width: 0; overflow-wrap: anywhere; }
+  .skin[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .seg { display: flex; gap: 6px; }
+  .seg button { flex: 1 1 0; min-height: 40px; border-radius: 12px; border: 1px solid var(--line); background: transparent; font-weight: 600; font-size: 14px; }
+  .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .licenses summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .licenses ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .licenses b { color: var(--ink); font-weight: 600; }
+  .check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; margin-top: 1px; }
+  @media (min-width: 720px) {
+    .sheet { align-items: flex-start; justify-content: flex-end; padding: 64px max(24px, calc((100vw - 1080px) / 2 + 16px)) 0; }
+    .sheet-panel { border-radius: 20px; max-height: calc(100% - 24px); box-shadow: var(--shadow); padding-bottom: 20px; }
+  }
+
+  /* 튜너 */
+  .tuner { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  .face { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 22px 20px 18px; text-align: center; }
+  .note { display: flex; align-items: baseline; justify-content: center; gap: 4px; line-height: 1; min-height: 96px; }
+  .note b { font-size: 92px; letter-spacing: -0.03em; font-weight: 700; }
+  .note span { font-size: 24px; color: var(--muted); font-weight: 600; }
+  .face.intune .note b { color: var(--ok); }
+  .verdict { min-height: 22px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .face.intune .verdict { color: var(--ok); }
+  .meter { position: relative; height: 54px; margin: 14px 0 8px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+  .meter .zone { position: absolute; top: 0; bottom: 0; left: 45%; width: 10%; background: var(--ok-soft); }
+  .meter i { position: absolute; top: 0; height: 12px; width: 1px; background: var(--muted); opacity: 0.6; }
+  .meter i.mid { height: 100%; opacity: 0.35; }
+  .needle { position: absolute; top: 4px; bottom: 4px; width: 4px; margin-left: -2px; left: 50%; border-radius: 2px; background: var(--muted); opacity: 0.35; transition: left 0.12s ease-out; }
+  .face.live .needle { background: var(--warn); opacity: 1; }
+  .face.intune .needle { background: var(--ok); }
+  .scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .readout { margin-top: 10px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .tuner h2, .lib h2 { font-size: 16px; font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips .btn { min-width: 64px; font-variant-numeric: tabular-nums; }
+  .callout { border: 1px solid var(--line); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+
+  /* 보관함 */
+  .lib { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .libhead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .libhead > div:first-child { flex: 1 1 260px; min-width: 0; }
+  .liblist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
+  .liblist li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .liblist li:first-child { border-top: 0; }
+  .liblist .info { flex: 1 1 200px; min-width: 0; }
+  .liblist .info strong { display: block; font-weight: 700; overflow-wrap: anywhere; }
+  .liblist .info span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .liblist li.current { background: var(--accent-soft); }
+  .empty { border: 1px dashed var(--line); border-radius: 16px; padding: 22px 18px; color: var(--muted); text-align: center; }
+
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(236px + env(safe-area-inset-bottom, 0px)); z-index: 40; width: max-content; max-width: min(92vw, 520px); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; box-shadow: var(--shadow); text-align: center; }
+
+  /* 화면 구성: 연주 집중 — 악보와 지금 필요한 정보만 남긴다 */
+  :root[data-layout="focus"] .scorehead .actions,
+  :root[data-layout="focus"] .scorehint,
+  :root[data-layout="focus"] .titles p,
+  :root[data-layout="focus"] #btn-add-section,
+  :root[data-layout="focus"] #btn-edit-section { display: none; }
+  :root[data-layout="focus"] .titles h1 { font-size: 16px; }
+  :root[data-layout="focus"] .scorehead { margin-bottom: 6px; }
+  :root[data-layout="focus"] .hud .big { font-size: 30px; }
+  :root[data-layout="focus"] .hud .val { font-size: 19px; }
+  :root[data-layout="focus"] main { padding-bottom: 180px; }
+
+  @media (min-width: 900px) {
+    main { padding-bottom: 170px; }
+    .controls { flex: 0 1 440px; }
+    .toast { bottom: calc(170px + env(safe-area-inset-bottom, 0px)); }
+  }
+  @media (max-width: 560px) {
+    /* 좁은 화면에서는 메뉴가 버튼 줄 너비에 맞춰 열린다 (화면 밖으로 나가지 않게) */
+    .actions { position: relative; }
+    .actions .menu-anchor { position: static; }
+    .actions .menu { left: 0; right: 0; width: auto; }
+    .note b { font-size: 76px; }
+    .stepper output { min-width: 50px; }
+    .hud .chords { margin-left: 0; flex: 1 1 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } html { scroll-behavior: auto; } }
+</style>
+
+<header class="top">
+  <div class="wrap top-in">
+    <div class="brand">
+      <svg viewBox="0 0 20 24" aria-hidden="true"><ellipse cx="6" cy="19" rx="5" ry="3.6" transform="rotate(-20 6 19)"/><rect x="9.6" y="2" width="1.8" height="17"/><path d="M11.4 2c1 3.5 6.6 4 6.6 9.5-1.5-3-4.5-3.8-6.6-4z"/></svg>
+      <i></i><span>Musicmory</span>
+    </div>
+    <nav class="tabs" aria-label="Musicmory">
+      <a href="#score" data-tab="score" data-i18n="tab.score">Score</a>
+      <a href="#create" data-tab="create" data-i18n="tab.create">Create</a>
+      <a href="#tuner" data-tab="tuner" data-i18n="tab.tuner">Tuner</a>
+      <a href="#library" data-tab="library" data-i18n="tab.library">Library</a>
+    </nav>
+    <button class="roundbtn" id="btn-settings" type="button" data-i18n-label="settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <section id="view-score">
+    <div class="scorehead">
+      <div class="titles">
+        <h1 id="score-title">Score</h1>
+        <p id="score-meta"></p>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="btn-open" type="button" data-i18n="open">Open score</button>
+        <button class="btn" id="btn-edit" type="button" aria-pressed="false" data-i18n="edit">Edit</button>
+        <button class="btn" id="btn-ink" type="button" aria-pressed="false" data-i18n="markup">Notes</button>
+        <div class="menu-anchor">
+          <button class="btn" id="btn-tools" type="button" aria-haspopup="true" aria-expanded="false" data-i18n="tools">Tools</button>
+          <div class="menu" id="tools-menu" hidden>
+            <button type="button" data-tool="chords" data-i18n="tool.chords"></button>
+            <button type="button" data-tool="chords7" data-i18n="tool.chords7"></button>
+            <button type="button" data-tool="lyrics" data-i18n="tool.lyrics"></button>
+            <button type="button" data-tool="voice" data-i18n="tool.voice"></button>
+            <button type="button" data-tool="sections" data-i18n="tool.sections"></button>
+            <button type="button" data-tool="listen" data-i18n="tool.listen"></button>
+            <button type="button" data-tool="undo" data-i18n="tool.undo"></button>
+          </div>
+        </div>
+        <div class="menu-anchor">
+          <button class="btn" id="btn-export" type="button" aria-haspopup="true" aria-expanded="false" data-i18n="export">Export</button>
+          <div class="menu" id="export-menu" hidden></div>
+        </div>
+        <button class="btn" id="btn-share" type="button" data-i18n="share">Share</button>
+        <select id="view-mode" data-i18n-label="view.label" aria-label="View">
+          <option value="lead" data-i18n="view.lead">Lead sheet</option>
+          <option value="piano" data-i18n="view.piano">+ Piano</option>
+          <option value="tab" data-i18n="view.tab">+ Guitar TAB</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-lyrics" hidden>
+      <h2 data-i18n="ly.title">Lyrics</h2>
+      <p class="hint" data-i18n="ly.hint"></p>
+      <textarea id="ly-text" rows="4" spellcheck="false"></textarea>
+      <div class="row">
+        <button class="btn primary" id="ly-apply" type="button" data-i18n="ly.apply">Apply</button>
+        <button class="btn" id="ly-dictate" type="button" data-i18n="ly.dictate" hidden>Speak the lyrics</button>
+        <button class="btn quiet" type="button" data-close="panel-lyrics" data-i18n="close">Close</button>
+      </div>
+    </div>
+    <div class="panel" id="panel-voice" hidden>
+      <h2 data-i18n="vo.title">Fit my voice</h2>
+      <p class="hint" data-i18n="vo.hint"></p>
+      <div class="row">
+        <select id="vo-type" data-i18n-label="vo.title"></select>
+        <button class="btn primary" id="vo-apply" type="button" data-i18n="ly.apply">Apply</button>
+        <button class="btn quiet" type="button" data-close="panel-voice" data-i18n="close">Close</button>
+      </div>
+      <div class="row" id="vo-custom" hidden>
+        <label class="inline"><span data-i18n="vo.name">Name</span><input type="text" id="vo-name" maxlength="24"></label>
+        <label class="inline"><span data-i18n="vo.low">Lowest note</span><select id="vo-low"></select></label>
+        <label class="inline"><span data-i18n="vo.high">Highest note</span><select id="vo-high"></select></label>
+        <button class="btn" id="vo-save" type="button" data-i18n="vo.save">Save voice</button>
+      </div>
+      <label class="check"><input type="checkbox" id="vo-auto"><span data-i18n="vo.auto"></span></label>
+      <p class="hint" id="vo-result"></p>
+    </div>
+    <div class="panel" id="panel-edit" hidden>
+      <p class="hint" id="ed-hint" data-i18n="ed.pick"></p>
+      <div class="row" id="ed-controls">
+        <button class="btn" type="button" data-shift="-1">♭ −1</button>
+        <button class="btn" type="button" data-shift="1">♯ +1</button>
+        <button class="btn" type="button" data-shift="-12">−8va</button>
+        <button class="btn" type="button" data-shift="12">+8va</button>
+        <button class="btn" type="button" data-op="split" data-i18n="ed.split">Split ½</button>
+        <button class="btn" type="button" data-op="join" data-i18n="ed.join">Join next</button>
+        <button class="btn" type="button" data-op="toggle" data-i18n="ed.note">Rest ↔ note</button>
+        <button class="btn" type="button" data-op="slur" data-i18n="ed.slur">Slur</button>
+        <button class="btn" type="button" data-op="lyric" data-i18n="ed.lyric">Lyric</button>
+        <button class="btn" type="button" data-op="chord" data-i18n="ed.chord">Chord</button>
+        <button class="btn" type="button" data-op="addbar" data-i18n="ed.addbar">+ Bar</button>
+        <button class="btn quiet" type="button" data-op="undo" data-i18n="ed.undo">Undo</button>
+        <button class="btn primary" id="ed-done" type="button" data-i18n="ed.done">Done</button>
+      </div>
+    </div>
+    <div class="panel" id="panel-listen" hidden>
+      <h2 data-i18n="li.title">Follow my playing</h2>
+      <p class="hint" data-i18n="li.hint"></p>
+      <div class="row">
+        <button class="btn primary" id="li-toggle" type="button" data-i18n="li.start">Start listening</button>
+        <button class="btn quiet" id="li-close" type="button" data-i18n="close">Close</button>
+      </div>
+      <p class="callout" id="li-status" hidden></p>
+    </div>
+    <div class="panel" id="panel-ink" hidden>
+      <p class="hint" data-i18n="ink.hint"></p>
+      <div class="row">
+        <button class="btn" type="button" data-ink="pen" aria-pressed="true" data-i18n="ink.pen">Pen</button>
+        <button class="btn" type="button" data-ink="hi" aria-pressed="false" data-i18n="ink.hi">Highlighter</button>
+        <button class="btn" type="button" data-ink="text" aria-pressed="false" data-i18n="ink.text">Text</button>
+        <button class="btn" type="button" data-ink="erase" aria-pressed="false" data-i18n="ink.erase">Eraser</button>
+        <span class="swatches" id="ink-colors"></span>
+        <button class="btn quiet" id="ink-undo" type="button" data-i18n="ed.undo">Undo</button>
+        <button class="btn primary" id="ink-done" type="button" data-i18n="ed.done">Done</button>
+      </div>
+    </div>
+
+    <div class="hud" id="hud">
+      <span class="hud-item"><span class="big" id="hud-bar">1</span> <span class="val" id="hud-total">/ 1</span></span>
+      <select class="hud-pick" id="hud-time" data-i18n-label="cr.time" aria-label="Time"></select>
+      <span class="stepper slim" role="group" data-i18n-label="tempo" aria-label="Tempo">
+        <button id="bpm-down" type="button" data-i18n-label="less">−</button>
+        <output id="bpm-val">♩ = 100</output>
+        <input type="number" id="bpm-input" min="30" max="260" inputmode="numeric" hidden>
+        <button id="bpm-up" type="button" data-i18n-label="more">+</button>
+      </span>
+      <span class="stepper slim" role="group" data-i18n-label="transpose" aria-label="Transpose">
+        <button id="tr-down" type="button" data-i18n-label="less">−</button>
+        <output id="tr-val">C</output>
+        <input type="text" id="key-input" maxlength="8" autocapitalize="off" spellcheck="false" hidden>
+        <button id="tr-up" type="button" data-i18n-label="more">+</button>
+      </span>
+      <span class="chords" id="hud-chords" hidden>
+        <span class="lab" data-i18n="hud.chord">Chord</span><span class="val" id="hud-chord">–</span>
+        <span class="lab" style="margin-left:12px" data-i18n="hud.next">Next</span><span class="val" id="hud-next">–</span>
+      </span>
+    </div>
+
+    <div class="paper" id="paper">
+      <div id="band" hidden></div>
+      <div id="sheet"></div>
+      <svg id="ink" aria-hidden="true"></svg>
+      <div id="marks"></div>
+      <div id="playhead" hidden></div>
+      <div id="selbox" hidden></div>
+      <input type="text" id="inline-edit" maxlength="60" autocapitalize="off" spellcheck="false" hidden>
+      <p class="composer"><button type="button" id="composer"></button></p>
+      <div id="sheet-status" data-i18n="status.drawing">Drawing the score…</div>
+    </div>
+    <p class="hint scorehint" data-i18n="hint.score"></p>
+  </section>
+
+  <section id="view-create" hidden>
+    <div class="create">
+      <div class="card">
+        <h2 data-i18n="cr.singTitle">Sing to score</h2>
+        <p class="hint" data-i18n="cr.singHint"></p>
+        <div class="row">
+          <div class="stepper" role="group">
+            <span class="lab" data-i18n="tempo">Tempo</span>
+            <button id="rec-bpm-down" type="button" data-i18n-label="less">−</button>
+            <output id="rec-bpm">♩ 90</output>
+            <button id="rec-bpm-up" type="button" data-i18n-label="more">+</button>
+          </div>
+          <label class="inline"><span data-i18n="cr.time">Time</span>
+            <select id="rec-time"><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="2/4">2/4</option><option value="6/8">6/8</option></select>
+          </label>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="rec-toggle" type="button" data-i18n="cr.record">Record</button>
+          <button class="btn" id="rec-file" type="button" data-i18n="cr.audioFile">Open audio file</button>
+        </div>
+        <p class="callout" id="sing-status" hidden></p>
+      </div>
+      <div class="card">
+        <h2 data-i18n="hr.title">Audio to score</h2>
+        <p class="hint" data-i18n="hr.hint"></p>
+        <div class="row">
+          <label class="inline"><span data-i18n="hr.result">Result</span>
+            <select id="hear-mode">
+              <option value="auto" data-i18n="hr.auto">Auto</option>
+              <option value="lead" data-i18n="hr.lead">Melody + chords</option>
+              <option value="piano" data-i18n="hr.piano">Piano score (both hands + chords)</option>
+              <option value="melody" data-i18n="hr.melody">Melody only</option>
+            </select>
+          </label>
+          <label class="inline"><span data-i18n="tempo">Tempo</span><input type="number" id="hear-bpm" min="40" max="220" inputmode="numeric" data-i18n-label="hr.bpm" style="width:84px"></label>
+          <label class="inline"><span data-i18n="cr.time">Time</span>
+            <select id="hear-time"><option value="auto" data-i18n="hr.auto">Auto</option><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="6/8">6/8</option><option value="2/4">2/4</option></select>
+          </label>
+        </div>
+        <div class="row"><button class="btn primary" id="hear-pick" type="button" data-i18n="hr.pick">Choose audio file</button></div>
+        <p class="callout" id="hear-status" hidden></p>
+      </div>
+      <div class="card">
+        <h2 data-i18n="cr.scanTitle">Scan a score (experimental)</h2>
+        <p class="hint" data-i18n="cr.scanHint"></p>
+        <div class="row"><button class="btn primary" id="scan-pick" type="button" data-i18n="cr.scanPick">Choose PDF or image</button></div>
+        <p class="callout" id="scan-status" hidden></p>
+      </div>
+      <div class="card">
+        <h2 data-i18n="cr.newTitle">Write from scratch</h2>
+        <p class="hint" data-i18n="cr.newHint"></p>
+        <div class="row">
+          <label class="inline"><span data-i18n="cr.time">Time</span>
+            <select id="new-time"><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="2/4">2/4</option><option value="6/8">6/8</option></select>
+          </label>
+          <label class="inline"><span data-i18n="cr.bars">Bars</span>
+            <select id="new-bars"><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option></select>
+          </label>
+          <button class="btn primary" id="new-create" type="button" data-i18n="cr.newCreate">Create blank score</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2 data-i18n="cr.fileTitle">Open a file</h2>
+        <p class="hint" data-i18n="cr.fileHint"></p>
+        <div class="row"><button class="btn primary" id="btn-open3" type="button" data-i18n="open">Open score</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-tuner" hidden>
+    <div class="tuner">
+      <div class="face" id="tn-face">
+        <div class="note"><b id="tn-note">–</b><span id="tn-oct"></span></div>
+        <div class="verdict" id="tn-verdict"></div>
+        <div class="meter" aria-hidden="true">
+          <div class="zone"></div>
+          <i style="left:0%"></i><i style="left:25%"></i><i class="mid" style="left:50%"></i><i style="left:75%"></i><i style="left:calc(100% - 1px)"></i>
+          <div class="needle" id="tn-needle"></div>
+        </div>
+        <div class="scale"><span data-i18n="tn.scaleLow"></span><span>0</span><span data-i18n="tn.scaleHigh"></span></div>
+        <div class="readout"><span id="tn-cents">±0</span> cent · <span id="tn-hz">–</span> Hz</div>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="tn-toggle" type="button"></button>
+        <div class="stepper" role="group">
+          <span class="lab" data-i18n="tn.a4">A4 reference</span>
+          <button id="a4-down" type="button" data-i18n-label="less">−</button>
+          <output id="a4-val">440 Hz</output>
+          <button id="a4-up" type="button" data-i18n-label="more">+</button>
+        </div>
+      </div>
+      <p class="callout" id="tn-msg" hidden></p>
+      <h2 data-i18n="tn.ref">Reference tones</h2>
+      <div class="row">
+        <label class="hint" for="tn-inst" data-i18n="tn.inst">Instrument</label>
+        <select id="tn-inst">
+          <option value="guitar" data-i18n="inst.guitar"></option>
+          <option value="bass" data-i18n="inst.bass"></option>
+          <option value="ukulele" data-i18n="inst.ukulele"></option>
+          <option value="violin" data-i18n="inst.violin"></option>
+          <option value="viola" data-i18n="inst.viola"></option>
+          <option value="cello" data-i18n="inst.cello"></option>
+          <option value="a" data-i18n="inst.a"></option>
+        </select>
+      </div>
+      <div class="chips" id="tn-strings"></div>
+      <p class="hint" data-i18n="tn.refHint"></p>
+    </div>
+  </section>
+
+  <section id="view-library" hidden>
+    <div class="lib">
+      <div class="libhead">
+        <div>
+          <h2 data-i18n="tab.library">Library</h2>
+          <p class="hint" id="lib-mode"></p>
+        </div>
+        <div class="row">
+          <button class="btn quiet" id="btn-sample" type="button" data-i18n="lib.sample">Open sample</button>
+          <button class="btn primary" id="btn-open2" type="button" data-i18n="open">Open score</button>
+        </div>
+      </div>
+      <ul class="liblist" id="lib-list" hidden></ul>
+      <p class="empty" id="lib-empty" data-i18n="lib.empty"></p>
+      <div id="shared-wrap" hidden>
+        <h2 data-i18n="lib.shared">Shared scores</h2>
+        <p class="hint" data-i18n="lib.sharedHint"></p>
+      </div>
+      <ul class="liblist" id="shared-list" hidden></ul>
+      <p class="empty" id="shared-empty" data-i18n="lib.sharedEmpty" hidden></p>
+    </div>
+  </section>
+</main>
+
+<div class="dock" id="transport">
+  <div class="wrap dock-in">
+    <div class="progress">
+      <button class="roundbtn small" id="btn-stop" type="button" data-i18n-label="dock.restart" aria-label="Restart">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM19 5v14l-9-7z"/></svg>
+      </button>
+      <span id="t-now">0:00</span>
+      <input type="range" id="seek" min="0" max="100" step="0.01" value="0" data-i18n-label="position" aria-label="Playback position">
+      <span id="t-total">0:00</span>
+    </div>
+    <div class="controls">
+      <button class="tile" id="btn-follow" type="button" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h9"/><path d="M17 15v6m0 0-2.500-2.500M17 21l2.500-2.500"/></svg>
+        <span data-i18n="dock.follow">Follow</span>
+      </button>
+      <button class="tile" id="btn-loop" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>
+        <span data-i18n="dock.loop">Loop</span>
+      </button>
+      <button class="play" id="btn-play" type="button" aria-label="Play">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M7 4.5v15l13-7.5z"/></svg>
+      </button>
+      <button class="tile" id="btn-metro" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l4 18H5z"/><path d="M12 16l5-9M7.500 14h9"/></svg>
+        <span data-i18n="dock.metro">Metronome</span>
+      </button>
+      <button class="tile" id="btn-mixer" type="button" aria-pressed="false" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16M12 4v16M18 4v16"/><path d="M4 9h4M10 15h4M16 8h4"/></svg>
+        <span data-i18n="dock.mixer">Mixer</span>
+      </button>
+    </div>
+    <div class="secbar" role="group" data-i18n-label="sections" aria-label="Sections">
+      <span id="sections" style="display:contents"></span>
+      <button class="chip ghost" id="btn-add-section" type="button" data-i18n="addSection">+ Section</button>
+      <button class="chip ghost" id="btn-edit-section" type="button" data-i18n="editSection" hidden>Edit</button>
+    </div>
+  </div>
+</div>
+
+<div class="mixer" id="secpanel" hidden>
+  <form class="mixer-in secform" id="section-form">
+    <label><span data-i18n="sec.name">Name</span><select id="sec-preset"></select></label>
+    <label id="sec-custom-wrap" hidden><span data-i18n="sec.custom">Custom name</span><input type="text" id="sec-custom" maxlength="24"></label>
+    <label><span data-i18n="sec.from">From bar</span><input type="number" id="sec-from" min="1" inputmode="numeric"></label>
+    <label><span data-i18n="sec.to">To bar</span><input type="number" id="sec-to" min="1" inputmode="numeric"></label>
+    <button class="btn primary" type="submit" id="sec-submit" data-i18n="add">Add</button>
+    <button class="btn quiet danger" type="button" id="sec-delete" data-i18n="delete" hidden>Delete</button>
+    <button class="btn quiet" type="button" id="sec-cancel" data-i18n="cancel">Cancel</button>
+  </form>
+</div>
+
+<div class="mixer" id="mixer" hidden>
+  <div class="mixer-in">
+    <div class="mixrow"><span data-i18n="mix.melody">Melody</span><input type="range" id="mix-melody" min="0" max="100" step="1" data-i18n-label="mix.melody"></div>
+    <div class="mixrow"><span data-i18n="mix.click">Metronome</span><input type="range" id="mix-click" min="0" max="100" step="1" data-i18n-label="mix.click"></div>
+    <div class="mixrow"><span data-i18n="mix.sound">Click sound</span>
+      <select id="click-sound">
+        <option value="click" data-i18n="snd.click">Click</option>
+        <option value="wood" data-i18n="snd.wood">Wood block</option>
+        <option value="beep" data-i18n="snd.beep">Soft beep</option>
+        <option value="cowbell" data-i18n="snd.cowbell">Cowbell</option>
+        <option value="stick" data-i18n="snd.stick">Stick</option>
+      </select>
+    </div>
+    <div class="mixrow"><button class="chip" id="acc-chords" type="button" aria-pressed="false" data-i18n="mix.chords">Chords</button><input type="range" id="mix-chords" min="0" max="100" step="1" data-i18n-label="mix.chords"></div>
+    <div class="mixrow"><button class="chip" id="acc-bass" type="button" aria-pressed="false" data-i18n="mix.bass">Bass</button><input type="range" id="mix-bass" min="0" max="100" step="1" data-i18n-label="mix.bass"></div>
+    <div class="mixrow"><button class="chip" id="acc-drums" type="button" aria-pressed="false" data-i18n="mix.drums">Drums</button><input type="range" id="mix-drums" min="0" max="100" step="1" data-i18n-label="mix.drums"></div>
+    <p class="hint" data-i18n="mix.hint"></p>
+  </div>
+</div>
+
+<div class="sheet" id="settings" hidden>
+  <div class="sheet-panel" role="dialog" aria-modal="true" data-i18n-label="settings" aria-label="Settings">
+    <div class="sheet-head">
+      <h2 data-i18n="settings">Settings</h2>
+      <button class="btn quiet" id="settings-close" type="button" data-i18n="close">Close</button>
+    </div>
+    <div class="field"><span data-i18n="set.color">Color</span><div class="skins" id="skins"></div></div>
+    <div class="field"><span data-i18n="set.layout">Layout</span>
+      <div class="seg" id="layouts">
+        <button type="button" data-layout="basic" data-i18n="layout.basic">Standard</button>
+        <button type="button" data-layout="focus" data-i18n="layout.focus">Performance</button>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="chk-follow" checked><span data-i18n="set.follow"></span></label>
+    <div class="field"><span data-i18n="set.size">Score size</span>
+      <div><div class="stepper" role="group">
+        <button id="zoom-out" type="button" data-i18n-label="less">−</button>
+        <output id="zoom-val">100%</output>
+        <button id="zoom-in" type="button" data-i18n-label="more">+</button>
+      </div></div>
+    </div>
+    <div class="field"><label for="my-name" data-i18n="set.name">My name</label><input type="text" id="my-name" maxlength="40" autocomplete="name"><span class="hint" data-i18n="set.nameHint" style="font-weight:400;letter-spacing:0"></span></div>
+    <div class="field"><label for="lang" data-i18n="set.lang">Language</label><select id="lang"></select></div>
+    <details class="field licenses">
+      <summary data-i18n="lic.title">Open-source licenses</summary>
+      <p class="hint" data-i18n="lic.intro">Musicmory uses the following open-source software.</p>
+      <ul>
+        <li><b>OpenSheetMusicDisplay</b> — BSD-3-Clause, © PhonicScore (includes VexFlow, MIT)</li>
+        <li><b>PDF.js</b> — Apache-2.0, © Mozilla Foundation</li>
+        <li><b>TensorFlow.js</b> — Apache-2.0, © Google LLC</li>
+        <li><b>Basic Pitch</b> — Apache-2.0, © Spotify AB</li>
+        <li><b>DM Sans, Noto Sans KR, Cormorant Garamond</b> — SIL Open Font License 1.1</li>
+      </ul>
+    </details>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<input type="file" id="file" multiple hidden>
+<input type="file" id="file-audio" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.aac,.ogg,.webm" hidden>
+<input type="file" id="file-hear" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.aac,.ogg,.flac,.webm" hidden>
+<input type="file" id="file-scan" accept="image/*,application/pdf,.pdf" hidden>
+
+<script src="vendor/opensheetmusicdisplay.min.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/core.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/listen.js"></script>
+<script src="js/edit.js"></script>
+<script src="js/arrange.js"></script>
+<script src="js/scan.js"></script>
+<script src="js/rhythm.js"></script>
+<script src="js/hear.js"></script>
+<script src="js/ink.js"></script>
+<script src="js/exporter.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+
+</body></html>
