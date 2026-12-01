@@ -1,5 +1,7 @@
 /* Musicmory 안경 화면 (Meta Ray-Ban Display 웹앱, 600×600)
    Neural Band 동작은 키보드 이벤트로 들어온다: 스와이프 = ← → ↑ ↓, 집기 = Enter.
+   ◀ ▶ 파트(구간) 이동 · 집기 재생/멈춤 · ▲ 메뉴 · ▼ 공연 모드(악보만)
+   넘기기: 스크롤(지금 줄을 위에 두고 줄마다 올라감) / 페이지(한 화면씩 넘김) — 메뉴에서 고른다.
    악보는 휴대폰 Musicmory의 "안경으로 보내기" 링크(#s=…)로 받아 이 기기에 저장해 둔다. */
 (function () {
   'use strict';
@@ -10,22 +12,40 @@
   /* ---------- 글자 (영어 기본, 한국어) ---------- */
   const TXT = {
     en: {
-      section: 'Section', play: 'Play', pause: 'Pause', menu: 'Menu', view: 'View', bar: 'Bar',
+      play: 'Play', pause: 'Pause', menu: 'Menu', bar: 'Bar', page: 'Page',
+      turn: 'Turn pages', scroll: 'Scroll', pageMode: 'Page by page', perf: 'Performance mode',
       song: 'Song', tempo: 'Tempo', metro: 'Metronome', clickVol: 'Click volume', acc: 'Chords + bass', key: 'Key', size: 'Score size',
-      viewMode: 'View', viewScore: 'Score', viewLyrics: 'Chords + lyrics', input: 'Input test', del: 'Remove this song', close: 'Close',
+      viewMode: 'Show', viewScore: 'Score', viewLyrics: 'Chords + lyrics', input: 'Input test', del: 'Remove this song', close: 'Close',
       on: 'On', off: 'Off', small: 'Small', medium: 'Medium', large: 'Large',
       menuKeys: '▲▼ choose · ◀▶ change · pinch = OK',
+      hint: '◀ ▶ parts · pinch play\n▲ menu · ▼ performance mode',
+      perfOn: 'Performance mode\n▼ to show chords', perfOff: 'Chords shown',
       added: 'Added: {t}', removed: 'Removed', noSong: 'No song yet. In Musicmory on your phone: Tools → Send to glasses.',
-      lastKey: 'last: {k}', demo: 'Demo',
+      lastKey: 'last: {k}', demo: 'Demo', end: 'Last part', start: 'First part',
+      hum: 'Create: hum → score', music: 'Create: music → score',
+      humTitle: 'Hum or sing', musicTitle: 'Listening to the music', recHint: 'Pinch to finish\nSwipe ▲ to cancel',
+      writing: 'Writing the score…', loadingModel: 'Getting ready…', myMelody: 'My melody', heard: 'Heard music',
+      done: 'Done: {n} notes · ♩{bpm}', noMic: 'The glasses did not allow the microphone.\nRecord on your phone (Create), then Send to glasses.',
+      noNotes: 'No notes heard. Try again closer or louder.', failed: 'Could not write a score from that.', tooShort: 'Too short. Record at least 2 seconds.',
+      pinchBack: 'Pinch to go back',
     },
     ko: {
-      section: '구간', play: '재생', pause: '멈춤', menu: '메뉴', view: '보기', bar: '마디',
+      play: '재생', pause: '멈춤', menu: '메뉴', bar: '마디', page: '페이지',
+      turn: '넘기기', scroll: '스크롤', pageMode: '페이지 넘김', perf: '공연 모드',
       song: '곡', tempo: '템포', metro: '메트로놈', clickVol: '메트로놈 소리', acc: '코드·베이스 반주', key: '조', size: '악보 크기',
       viewMode: '보기', viewScore: '악보', viewLyrics: '코드·가사', input: '입력 테스트', del: '이 곡 지우기', close: '닫기',
       on: '켜짐', off: '꺼짐', small: '작게', medium: '보통', large: '크게',
       menuKeys: '▲▼ 고르기 · ◀▶ 바꾸기 · 집기 = 확인',
+      hint: '◀ ▶ 파트 이동 · 집기 재생\n▲ 메뉴 · ▼ 공연 모드',
+      perfOn: '공연 모드\n▼ 하면 코드가 다시 보여요', perfOff: '코드 보이기',
       added: '추가됨: {t}', removed: '지웠어요', noSong: '아직 곡이 없어요. 휴대폰 Musicmory에서 도구 → 안경으로 보내기.',
-      lastKey: '마지막: {k}', demo: '예시',
+      lastKey: '마지막: {k}', demo: '예시', end: '마지막 파트', start: '첫 파트',
+      hum: '만들기: 흥얼거림 → 악보', music: '만들기: 들리는 음악 → 악보',
+      humTitle: '흥얼거리거나 노래하세요', musicTitle: '음악을 듣고 있어요', recHint: '집기 = 끝내기\n▲ 스와이프 = 취소',
+      writing: '악보를 쓰는 중…', loadingModel: '준비하는 중…', myMelody: '내 멜로디', heard: '들은 음악',
+      done: '완성: 음표 {n}개 · ♩{bpm}', noMic: '안경이 마이크 사용을 허락하지 않았어요.\n휴대폰 만들기에서 녹음한 뒤 안경으로 보내 주세요.',
+      noNotes: '들린 음이 없어요. 더 가까이, 더 크게 해 보세요.', failed: '악보로 만들지 못했어요.', tooShort: '너무 짧아요. 2초 이상 녹음해 주세요.',
+      pinchBack: '집기 = 돌아가기',
     },
   };
   const lang = /^ko/i.test(navigator.language || '') ? 'ko' : 'en';
@@ -49,7 +69,7 @@
     get(k, d) { try { const v = localStorage.getItem('mmg-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('mmg-' + k, JSON.stringify(v)); } catch (e) { /* 저장 공간이 없으면 이번만 */ } },
   };
-  const prefs = Object.assign({ metro: false, clickVol: 0.7, acc: false, size: 1, view: 'score' }, store.get('prefs', {}));
+  const prefs = Object.assign({ metro: false, clickVol: 0.7, acc: false, size: 1, view: 'score', turn: 'scroll', perf: false, hinted: false }, store.get('prefs', {}));
   const savePrefs = () => store.set('prefs', prefs);
   let library = store.get('lib', []); // [{ id, title, xml, bpm, transpose, sections }]
   let current = store.get('cur', null);
@@ -76,7 +96,8 @@
   async function readLink() {
     const m = /[#&]s=([A-Za-z0-9_-]+)/.exec(location.hash || '');
     if (!m) return null;
-    const json = JSON.parse(await inflate(b64urlToBytes(m[1])));
+    let json;
+    try { json = JSON.parse(await inflate(b64urlToBytes(m[1]))); } catch (e) { throw new Error(/browser/.test(e.message) ? e.message : 'Song link is damaged.'); }
     if (!json || typeof json.x !== 'string' || !/<score-partwise/.test(json.x)) throw new Error('Song link is damaged.');
     const song = {
       id: hashId(json.x),
@@ -104,27 +125,28 @@
   /* ---------- 상태 ---------- */
   const player = new audio.Player();
   let osmd = null, tl = null, song = null, sections = [], starts = [], lyricsByMeasure = [], step = -1, bpm = 100, transpose = 0, fifths = 0, minor = false;
-  let menuOpen = false, menuSel = 0, lastKey = '';
+  let systems = [], pages = [], shownTop = null, sheetH = 0;
+  let menuOpen = false, menuSel = 0, lastKey = '', secPick = 0;
 
   function toast(msg, ms) {
     const el = $('toast');
     el.textContent = msg;
     el.hidden = false;
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => { el.hidden = true; }, ms || 2200);
+    toast._t = setTimeout(() => { el.hidden = true; }, ms || 1800);
   }
 
   /* ---------- 악보 그리기 ---------- */
-  const ZOOM = [0.72, 0.9, 1.12];
+  const ZOOM = [0.75, 0.95, 1.18];
 
-  async function openSong(s, keepPos) {
+  async function openSong(s) {
     song = s;
     current = s.id;
     store.set('cur', current);
     const saved = store.get('song-' + s.id, {});
     transpose = saved.transpose !== undefined ? saved.transpose : s.transpose || 0;
     bpm = saved.bpm || s.bpm || null;
-    await render(keepPos ? step : 0);
+    await render(0);
   }
 
   async function render(atStep) {
@@ -154,11 +176,11 @@
     sections = (song.sections && song.sections.length ? song.sections : tools.autoSections(xml)).map((x, i) => Object.assign({}, x, { i }));
     lyricsByMeasure = measureLyrics(xml);
     buildStarts();
-    $('title').textContent = song.title;
+    buildSystems();
     $('loading').hidden = true;
+    shownTop = null;
     setStep(Math.max(0, Math.min(atStep || 0, tl.steps.length - 1)));
     player.pos = Math.max(0, step);
-    renderHints();
   }
 
   // OSMD가 기본 색을 다 바꾸지 못한 줄(오선, 세로줄 등)도 밝게 칠한다.
@@ -191,10 +213,49 @@
     return out;
   }
 
-  /* ---------- 구간 ---------- */
+  /* ---------- 줄(시스템)과 페이지 ---------- */
+  // 커서 위치로 악보의 줄을 찾는다. 줄의 영역은 위 줄과의 가운데부터 아래 줄과의 가운데까지 (코드 기호와 가사가 같이 들어간다).
+  function buildSystems() {
+    const list = [];
+    tl.steps.forEach((s) => {
+      let sys = list.find((x) => Math.abs(x.y - s.y) < 6);
+      if (!sys) { sys = { y: s.y, h: s.h }; list.push(sys); }
+      else sys.h = Math.max(sys.h, s.h);
+    });
+    list.sort((a, b) => a.y - b.y);
+    const svg = $('sheet').querySelector('svg');
+    sheetH = svg ? svg.getBoundingClientRect().height : list.length ? list[list.length - 1].y + 200 : 0;
+    list.forEach((sys, i) => {
+      const prev = list[i - 1], next = list[i + 1];
+      sys.top = prev ? (prev.y + prev.h + sys.y) / 2 : 0;
+      sys.bottom = next ? (sys.y + sys.h + next.y) / 2 : sheetH;
+    });
+    systems = list;
+    buildPages();
+  }
+  function buildPages() {
+    const H = $('stage').clientHeight || 500;
+    pages = [];
+    let i = 0;
+    while (i < systems.length) {
+      const top = systems[i].top;
+      let j = i;
+      while (j + 1 < systems.length && systems[j + 1].bottom - top <= H) j++;
+      pages.push({ top, first: i, last: j });
+      i = j + 1;
+    }
+  }
+  const systemOf = (s) => {
+    let best = 0, d = Infinity;
+    systems.forEach((x, i) => { const dd = Math.abs(x.y - s.y); if (dd < d) { d = dd; best = i; } });
+    return best;
+  };
+  const pageOf = (si) => Math.max(0, pages.findIndex((p) => si >= p.first && si <= p.last));
+
+  /* ---------- 파트(구간) ---------- */
   const measureNo = (s) => (s && tl.measures[s.mIdx] ? tl.measures[s.mIdx].n + 1 : 1);
   const sectionOf = (n) => sections.find((x) => n >= x.from && n <= x.to) || null;
-  // 실제 연주 순서(도돌이표 펼침)에서 구간이 시작되는 step 목록
+  // 실제 연주 순서(도돌이표 펼침)에서 파트가 시작되는 step 목록
   function buildStarts() {
     starts = [];
     let prev = null;
@@ -204,6 +265,11 @@
       if (key !== prev) { starts.push({ i, sec }); prev = key; }
     });
   }
+  const secLabel = (sec) => (sec ? (sec.i + 1) + ' · ' + sec.name : '');
+  function goTo(i) {
+    player.seek(i);
+    if (!player.playing) setStep(i);
+  }
   function jumpSection(dir) {
     if (!tl || !tl.steps.length) return;
     const cur = Math.max(0, step);
@@ -212,14 +278,14 @@
     let target;
     if (dir > 0) target = starts[k + 1];
     else {
-      // 구간을 시작하고 조금 지났으면 그 구간 처음으로, 막 시작했으면 앞 구간으로
+      // 파트를 시작하고 조금 지났으면 그 파트 처음으로, 막 시작했으면 앞 파트로
       const here = starts[k];
       const near = here && tl.steps[cur].t - tl.steps[here.i].t < 1.5;
-      target = near ? starts[Math.max(0, k - 1)] : here;
+      target = near ? starts[k - 1] : here;
     }
-    if (!target) { toast('■', 600); return; }
-    player.seek(target.i);
-    if (!player.playing) setStep(target.i);
+    if (!target) { toast(dir > 0 ? t('end') : t('start'), 900); return; }
+    goTo(target.i);
+    if (target.sec) toast(secLabel(target.sec), 1100);
   }
 
   /* ---------- 위치 표시 ---------- */
@@ -239,26 +305,35 @@
     if (!s) return;
     const n = measureNo(s);
     const sec = sectionOf(n);
-    $('sec-letter').textContent = sec ? String(sec.i + 1) : '–';
-    $('sec-name').textContent = sec ? sec.name : '';
-    $('bar').textContent = t('bar') + ' ' + n + '/' + (tl.scoreMeasures || tl.measures.length);
+    $('sec').textContent = sec ? secLabel(sec) : String(n);
     const c = chordAround(s.q);
     $('chord-now').textContent = c.now ? c.now.name : '';
     $('chord-next').textContent = c.next ? c.next.name : '';
 
-    // 지금 줄이 화면 위쪽에 오도록 악보를 올린다 (다음 줄이 아래에 보인다)
-    const ph = $('playhead'), band = $('band');
-    ph.hidden = false; band.hidden = false;
+    // 재생 위치 표시: 가는 세로줄 하나만
+    const ph = $('playhead');
+    ph.hidden = false;
     ph.style.left = s.x + s.w / 2 - 1 + 'px';
     ph.style.top = s.y - 6 + 'px';
     ph.style.height = s.h + 12 + 'px';
-    band.style.top = s.y - 8 + 'px';
-    band.style.height = s.h + 16 + 'px';
-    const target = Math.max(0, s.y - 18);
-    if (Math.abs((setStep._y || 0) - target) > 2) {
-      setStep._y = target;
-      $('paper').style.transform = 'translateY(' + -target + 'px)';
+
+    // 넘기기: 스크롤이면 지금 줄을 맨 위로, 페이지면 지금 줄이 들어 있는 페이지로
+    const si = systemOf(s);
+    let top, label = '';
+    if (prefs.turn === 'page' && pages.length) {
+      const pi = pageOf(si);
+      top = pages[pi].top;
+      label = pages.length > 1 ? pi + 1 + '/' + pages.length : '';
+    } else {
+      top = systems[si] ? systems[si].top : 0;
     }
+    if (shownTop === null || Math.abs(top - shownTop) > 1) {
+      const paper = $('paper');
+      paper.classList.toggle('smooth', prefs.turn !== 'page' && shownTop !== null);
+      paper.style.transform = 'translateY(' + -top + 'px)';
+      shownTop = top;
+    }
+    $('pageno').textContent = label;
     if (prefs.view === 'lyrics') renderLyricView(s, n);
   }
 
@@ -271,7 +346,6 @@
     return names.join('  ');
   }
   function renderLyricView(s, n) {
-    $('lv-bar').textContent = t('bar') + ' ' + n;
     $('lv-chords').textContent = chordsInMeasure(s.mIdx);
     $('lv-words').textContent = lyricsByMeasure[n - 1] || '';
     const nm = tl.measures[s.mIdx + 1];
@@ -279,11 +353,17 @@
     $('lv-words2').textContent = nm ? lyricsByMeasure[nm.n] || '' : '';
   }
 
-  function applyView() {
+  function applyLayout() {
+    $('app').classList.toggle('perf', !!prefs.perf);
     const lyr = prefs.view === 'lyrics';
     $('lyricview').hidden = !lyr;
     $('paper').style.visibility = lyr ? 'hidden' : '';
-    if (tl && step >= 0) setStep(step);
+    $('pageno').hidden = lyr;
+    if (tl) {
+      buildPages(); // 화면 높이가 바뀌면 페이지도 다시 나눈다
+      shownTop = null;
+      if (step >= 0) setStep(step);
+    }
   }
 
   /* ---------- 소리 ---------- */
@@ -292,24 +372,17 @@
     player.metronome = !!prefs.metro;
     player.setMix({ melody: 0.9, click: prefs.clickVol, chords: 0.55, bass: 0.7 }, { chords: !!prefs.acc, bass: !!prefs.acc, drums: false });
     player.setSpeed(bpm / (tl.baseBpm || 100));
-    $('tempo').textContent = '♩' + bpm;
-    $('tempo').classList.toggle('click', !!prefs.metro);
   }
   function saveSongState() {
     if (song) store.set('song-' + song.id, { transpose, bpm });
   }
   player.onStep = (i) => { if (i >= 0) setStep(i); };
-  player.onState = (playing) => {
-    $('state-icon').setAttribute('d', playing ? 'M6.5 5h4v14h-4zM13.5 5h4v14h-4z' : 'M7 4.5v15l13-7.5z');
-    renderHints();
-    if (!playing && tl && player.pos >= tl.steps.length - 1) { /* 끝까지 갔으면 다음 재생은 처음부터 */ }
-  };
+  player.onState = (playing) => { $('state').classList.toggle('on', playing); };
   function togglePlay() {
     if (!tl) return;
     if (player.playing) player.pause();
     else {
-      if (step >= tl.steps.length - 1) player.pos = 0;
-      else player.pos = Math.max(0, step);
+      player.pos = step >= tl.steps.length - 1 ? 0 : Math.max(0, step);
       player.play();
     }
   }
@@ -323,14 +396,18 @@
     const list = songs();
     const idx = Math.max(0, list.findIndex((x) => x.id === (song && song.id)));
     const items = [
-      { id: 'song', label: t('song'), value: (list[idx] && (list[idx].demo ? t('demo') + ' · ' : '') + list[idx].title) || '', adj: list.length > 1 },
+      { id: 'hum', label: t('hum'), value: '' },
+      { id: 'music', label: t('music'), value: '' },
+      { id: 'turn', label: t('turn'), value: prefs.turn === 'page' ? t('pageMode') : t('scroll'), adj: true },
+      { id: 'perf', label: t('perf'), value: prefs.perf ? t('on') : t('off') },
       { id: 'tempo', label: t('tempo'), value: '♩ ' + bpm, adj: true },
       { id: 'metro', label: t('metro'), value: prefs.metro ? t('on') : t('off') },
       { id: 'clickVol', label: t('clickVol'), value: Math.round(prefs.clickVol * 100) + '%', adj: true },
-      { id: 'acc', label: t('acc'), value: prefs.acc ? t('on') : t('off') },
-      { id: 'key', label: t('key'), value: keyLabel(), adj: true },
-      { id: 'view', label: t('viewMode'), value: prefs.view === 'lyrics' ? t('viewLyrics') : t('viewScore') },
+      { id: 'song', label: t('song'), value: (list[idx] && (list[idx].demo ? t('demo') + ' · ' : '') + list[idx].title) || '', adj: list.length > 1 },
       { id: 'size', label: t('size'), value: [t('small'), t('medium'), t('large')][prefs.size], adj: true },
+      { id: 'key', label: t('key'), value: keyLabel(), adj: true },
+      { id: 'acc', label: t('acc'), value: prefs.acc ? t('on') : t('off') },
+      { id: 'view', label: t('viewMode'), value: prefs.view === 'lyrics' ? t('viewLyrics') : t('viewScore') },
       { id: 'input', label: t('input'), value: lastKey ? t('lastKey', { k: lastKey }) : '—' },
     ];
     if (song && !song.demo) items.push({ id: 'del', label: t('del'), value: '' });
@@ -373,15 +450,16 @@
   function closeMenu() {
     menuOpen = false;
     $('menu').hidden = true;
-    renderHints();
   }
   async function menuChange(dir, press) {
     const it = menuItems()[menuSel];
     if (!it) return;
     switch (it.id) {
+      case 'turn': prefs.turn = prefs.turn === 'page' ? 'scroll' : 'page'; savePrefs(); applyLayout(); break;
+      case 'perf': prefs.perf = !prefs.perf; savePrefs(); applyLayout(); break;
       case 'song': {
         const list = songs();
-        if (list.length < 2 && !press) break;
+        if (list.length < 2) break;
         const idx = Math.max(0, list.findIndex((x) => x.id === song.id));
         const next = list[(idx + (dir || 1) + list.length) % list.length];
         if (next && next.id !== song.id) await openSong(next);
@@ -393,12 +471,14 @@
         applyAudio(); saveSongState();
         break;
       case 'metro': prefs.metro = !prefs.metro; applyAudio(); savePrefs(); break;
-      case 'clickVol':
+      case 'clickVol': {
         if (!dir) break;
         prefs.clickVol = Math.max(0, Math.min(1, Math.round((prefs.clickVol + dir * 0.1) * 10) / 10));
         applyAudio(); savePrefs();
-        if (!player.playing) audio.playClick(audio.audioCtx(), audio.audioCtx().destination, audio.audioCtx().currentTime + 0.02, 2, player.clickSound, prefs.clickVol * 0.8);
+        const ctx = audio.audioCtx();
+        if (!player.playing) audio.playClick(ctx, ctx.destination, ctx.currentTime + 0.02, 2, player.clickSound, prefs.clickVol * 0.8);
         break;
+      }
       case 'acc': prefs.acc = !prefs.acc; applyAudio(); savePrefs(); break;
       case 'key':
         if (!dir) break;
@@ -406,7 +486,7 @@
         saveSongState();
         await render(step);
         break;
-      case 'view': prefs.view = prefs.view === 'lyrics' ? 'score' : 'lyrics'; savePrefs(); applyView(); break;
+      case 'view': prefs.view = prefs.view === 'lyrics' ? 'score' : 'lyrics'; savePrefs(); applyLayout(); break;
       case 'size':
         if (!dir) break;
         prefs.size = Math.max(0, Math.min(2, prefs.size + dir));
@@ -420,28 +500,106 @@
         toast(t('removed'));
         await openSong(songs()[0]);
         break;
+      case 'hum': case 'music': if (press) { closeMenu(); startCreate(it.id).catch((e) => recMessage(t('failed') + ' (' + (e && e.message) + ')')); } return;
       case 'close': if (press) closeMenu(); return;
       default: break;
     }
     if (menuOpen) renderMenu();
   }
 
-  function renderHints() {
-    const el = $('hints');
-    el.textContent = '';
-    const parts = [['◀ ▶', t('section')], ['●', player.playing ? t('pause') : t('play')], ['▲', t('menu')], ['▼', t('view')]];
-    parts.forEach(([k, v]) => {
-      const span = document.createElement('span');
-      const b = document.createElement('b');
-      b.textContent = k + ' ';
-      span.append(b, document.createTextNode(v));
-      el.appendChild(span);
-    });
+
+  /* ---------- 만들기: 흥얼거림 / 들리는 음악 → 악보 (안경 마이크) ---------- */
+  let rec = null; // { kind, recorder, t0, timer, state: 'rec'|'busy'|'msg' }
+  function recScreen(state, title, time, hint) {
+    $('rec').hidden = false;
+    $('rec-dot').className = 'rec-dot ' + (state === 'rec' ? 'live' : state === 'busy' ? 'busy' : 'idle');
+    $('rec-title').textContent = title || '';
+    $('rec-time').textContent = time || '';
+    $('rec-hint').textContent = hint || '';
+  }
+  function closeRec() {
+    if (rec && rec.timer) clearInterval(rec.timer);
+    rec = null;
+    $('rec').hidden = true;
+  }
+  function recMessage(text) {
+    if (rec && rec.timer) clearInterval(rec.timer);
+    rec = { state: 'msg' };
+    recScreen('msg', '', '', text + '\n\n' + t('pinchBack'));
+  }
+  async function startCreate(kind) {
+    player.pause();
+    const recorder = new SA.listen.Recorder();
+    rec = { kind, recorder, state: 'starting', t0: 0 };
+    recScreen('busy', t(kind === 'hum' ? 'humTitle' : 'musicTitle'), '', '');
+    try {
+      await recorder.start();
+    } catch (e) {
+      recMessage(t('noMic'));
+      return;
+    }
+    if (!rec || rec.recorder !== recorder) { recorder.stop(); return; } // 기다리는 사이 취소됨
+    rec.state = 'rec';
+    rec.t0 = Date.now();
+    const tick = () => {
+      const sec = Math.floor((Date.now() - rec.t0) / 1000);
+      recScreen('rec', t(kind === 'hum' ? 'humTitle' : 'musicTitle'), Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), t('recHint'));
+      if (sec >= 180) finishCreate(); // 3분이면 자동으로 끝낸다
+    };
+    tick();
+    rec.timer = setInterval(tick, 250);
+  }
+  async function cancelCreate() {
+    const r = rec;
+    closeRec();
+    if (r && r.recorder) { try { await r.recorder.stop(); } catch (e) { /* 이미 멈춤 */ } }
+  }
+  async function finishCreate() {
+    const r = rec;
+    if (!r || r.state !== 'rec') return;
+    clearInterval(r.timer);
+    r.state = 'busy';
+    const secs = (Date.now() - r.t0) / 1000;
+    const blob = await r.recorder.stop();
+    if (!blob || secs < 2) { recMessage(t('tooShort')); return; }
+    recScreen('busy', t('writing'), '', '');
+    try {
+      const stamp = new Date().toLocaleString(lang === 'ko' ? 'ko-KR' : 'en-US', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      let res, xml;
+      if (r.kind === 'hum') {
+        // 노래·흥얼거림은 가벼운 음높이 추적으로 (안경에서 빠르게)
+        const { pcm, sampleRate } = await SA.listen.decodeFile(blob);
+        res = await SA.listen.transcribe(pcm, sampleRate, { beats: 4, beatType: 4, title: t('myMelody') + ' ' + stamp },
+          (p) => recScreen('busy', t('writing'), Math.round(p * 100) + '%', ''));
+        xml = core.modelToMusicXml(res.model);
+      } else {
+        res = await SA.hear.transcribe(blob, { mode: 'auto', bpm: 0, beats: 0, beatType: 0, title: t('heard') + ' ' + stamp },
+          (st, p) => recScreen('busy', st === 'model' ? t('loadingModel') : t('writing'), p ? Math.round(p * 100) + '%' : '', ''));
+        xml = core.modelToMusicXml(res.model);
+      }
+      try { if (!r.kind || r.kind === 'hum' || res.mode === 'melody') xml = tools.harmonize(xml, 'triads'); } catch (e) { /* 코드 없이 */ }
+      const s = { id: hashId(xml), title: res.model.title || t('myMelody'), xml, bpm: res.bpm || null, transpose: 0, sections: null };
+      library.unshift(s);
+      library = library.slice(0, 30);
+      store.set('lib', library);
+      closeRec();
+      await openSong(s);
+      toast(t('done', { n: res.notes, bpm: res.bpm }), 2600);
+    } catch (e) {
+      const m = e && e.message;
+      recMessage(m === 'err.noVoice' || m === 'err.noNotesHeard' ? t('noNotes') : t('failed') + (m && !/^err\./.test(m) ? '\n(' + m + ')' : ''));
+    }
   }
 
   /* ---------- 입력: Neural Band / 안경 터치 / 키보드 ---------- */
   const KEYMAP = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', ' ': 'ok', Escape: 'back', Backspace: 'back', GoBack: 'back', BrowserBack: 'back' };
   async function onAction(a) {
+    if (rec) {
+      if (rec.state === 'rec') { if (a === 'ok') await finishCreate(); else if (a === 'up' || a === 'back') await cancelCreate(); }
+      else if (rec.state === 'starting' && (a === 'up' || a === 'back')) closeRec();
+      else if (rec.state === 'msg' && (a === 'ok' || a === 'back' || a === 'up')) closeRec();
+      return;
+    }
     if (menuOpen) {
       const n = menuItems().length;
       if (a === 'up') { menuSel = (menuSel - 1 + n) % n; renderMenu(); }
@@ -456,34 +614,47 @@
     else if (a === 'left') jumpSection(-1);
     else if (a === 'right') jumpSection(1);
     else if (a === 'up') openMenu();
-    else if (a === 'down') { prefs.view = prefs.view === 'lyrics' ? 'score' : 'lyrics'; savePrefs(); applyView(); }
+    else if (a === 'down') {
+      prefs.perf = !prefs.perf;
+      savePrefs();
+      applyLayout();
+      toast(prefs.perf ? t('perfOn') : t('perfOff'), 1300);
+    }
   }
   let busy = false;
   window.addEventListener('keydown', (e) => {
     lastKey = e.key + (e.code && e.code !== e.key ? ' / ' + e.code : '');
     const a = KEYMAP[e.key];
     if (!a) { if (menuOpen) renderMenu(); return; }
-    if (a === 'back' && !menuOpen) return; // 밖으로 나가는 동작은 안경에 맡긴다
+    if (a === 'back' && !menuOpen && !rec) return; // 밖으로 나가는 동작은 안경에 맡긴다
     e.preventDefault();
-    if (busy) return;
+    if (busy || e.repeat) return;
     busy = true;
     Promise.resolve(onAction(a)).catch((err) => showErr('⚠ ' + (err && err.message))).finally(() => { busy = false; });
   });
+  // 혹시 무엇이 포커스를 가져가도 키가 이 화면으로 오게
+  document.addEventListener('focusin', (e) => { if (e.target && e.target.blur && e.target !== document.body) e.target.blur(); });
 
   /* ---------- 시작 ---------- */
   async function start() {
-    renderHints();
     let added = null;
     try { added = await readLink(); } catch (e) { showErr('⚠ ' + e.message); }
+    $('app').classList.toggle('perf', !!prefs.perf);
     const list = songs();
     const first = (added && added.song) || list.find((x) => x.id === current) || list[0];
     await openSong(first);
-    applyView();
-    if (added && added.isNew) toast(t('added', { t: added.song.title }), 2600);
+    applyLayout();
+    if (added && added.isNew) toast(t('added', { t: added.song.title }), 2400);
     else if (!library.length) toast(t('noSong'), 4200);
+    else if (!prefs.hinted) toast(t('hint'), 3500);
+    if (!prefs.hinted && (library.length || added)) { prefs.hinted = true; savePrefs(); }
     if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
   }
 
-  window.SA.glasses = { get timeline() { return tl; }, get step() { return step; }, get song() { return song; }, get bpm() { return bpm; }, get transpose() { return transpose; }, get sections() { return sections; }, player, prefs, onAction, get menuOpen() { return menuOpen; } };
+  window.SA.glasses = {
+    get timeline() { return tl; }, get step() { return step; }, get song() { return song; }, get bpm() { return bpm; }, get transpose() { return transpose; },
+    get sections() { return sections; }, get pages() { return pages; }, get systems() { return systems; }, get shownTop() { return shownTop; },
+    player, prefs, onAction, get menuOpen() { return menuOpen; }, get rec() { return rec; }, get library() { return library; },
+  };
   start().catch((e) => { showErr('⚠ ' + (e && e.message)); $('loading').textContent = String(e && e.message); });
 })();

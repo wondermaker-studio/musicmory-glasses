@@ -26,9 +26,9 @@
   function loadModel() {
     if (modelPromise) return modelPromise;
     modelPromise = (async () => {
-      if (!window.tf) await loadScript('vendor/tf.min.js');
-      if (!window.BasicPitchLib) await loadScript('vendor/basic-pitch.min.js');
-      if (!window.BP_MODEL) await loadScript('vendor/bp-model.js');
+      if (!window.tf) await loadScript((window.SA_BASE || '') + 'vendor/tf.min.js');
+      if (!window.BasicPitchLib) await loadScript((window.SA_BASE || '') + 'vendor/basic-pitch.min.js');
+      if (!window.BP_MODEL) await loadScript((window.SA_BASE || '') + 'vendor/bp-model.js');
       const m = window.BP_MODEL;
       const bin = atob(m.weights);
       const bytes = new Uint8Array(bin.length);
