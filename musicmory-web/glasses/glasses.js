@@ -8,6 +8,7 @@
   const SA = window.SA;
   const core = SA.core, tools = SA.tools, audio = SA.audio;
   const $ = (id) => document.getElementById(id);
+  const VERSION = 'glasses v3';
 
   /* ---------- 글자 (영어 기본, 한국어) ---------- */
   const TXT = {
@@ -418,7 +419,7 @@
     const el = $('menu');
     el.textContent = '';
     const h = document.createElement('h2');
-    h.textContent = 'Musicmory · ' + t('menu');
+    h.textContent = 'Musicmory · ' + t('menu') + ' · ' + VERSION;
     el.appendChild(h);
     const items = menuItems();
     menuSel = Math.max(0, Math.min(menuSel, items.length - 1));
