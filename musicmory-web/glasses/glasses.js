@@ -21,7 +21,7 @@
       menuKeys: '▲▼ choose · ◀▶ change · pinch = OK',
       hint: '◀ ▶ parts · pinch play\n▲ menu · ▼ performance mode',
       perfOn: 'Performance mode\n▼ to show chords', perfOff: 'Chords shown',
-      added: 'Added: {t}', removed: 'Removed', noSong: 'No song yet. In Musicmory on your phone: Tools → Send to glasses.',
+      added: 'Added: {t}', removed: 'Removed', noSong: 'No song yet. In Musicmory on your phone, tap 👓 Glasses above a score.',
       lastKey: 'last: {k}', demo: 'Demo', end: 'Last part', start: 'First part',
       hum: 'Create: hum → score', music: 'Create: music → score',
       humTitle: 'Hum or sing', musicTitle: 'Listening to the music', recHint: 'Pinch to finish\nSwipe ▲ to cancel',
@@ -29,6 +29,10 @@
       done: 'Done: {n} notes · ♩{bpm}', noMic: 'The glasses did not allow the microphone.\nRecord on your phone (Create), then Send to glasses.',
       noNotes: 'No notes heard. Try again closer or louder.', failed: 'Could not write a score from that.', tooShort: 'Too short. Record at least 2 seconds.',
       pinchBack: 'Pinch to go back',
+      openSong: 'Open another song', songsTitle: 'Songs', songsKeys: '▲▼ choose · pinch = open · ◀ back',
+      onlyOne: 'Only this song is on the glasses.\nOn your phone, tap 👓 Glasses above a score.',
+      create: 'Create a score', onPhone: 'on phone',
+      createInfo: 'The glasses have no microphone for apps.\nCreate on your phone (Create → record),\nthen tap 👓 Glasses above the score.',
     },
     ko: {
       play: '재생', pause: '멈춤', menu: '메뉴', bar: '마디', page: '페이지',
@@ -39,7 +43,7 @@
       menuKeys: '▲▼ 고르기 · ◀▶ 바꾸기 · 집기 = 확인',
       hint: '◀ ▶ 파트 이동 · 집기 재생\n▲ 메뉴 · ▼ 공연 모드',
       perfOn: '공연 모드\n▼ 하면 코드가 다시 보여요', perfOff: '코드 보이기',
-      added: '추가됨: {t}', removed: '지웠어요', noSong: '아직 곡이 없어요. 휴대폰 Musicmory에서 도구 → 안경으로 보내기.',
+      added: '추가됨: {t}', removed: '지웠어요', noSong: '아직 곡이 없어요. 휴대폰 Musicmory 악보 위 👓 안경 버튼을 누르세요.',
       lastKey: '마지막: {k}', demo: '예시', end: '마지막 파트', start: '첫 파트',
       hum: '만들기: 흥얼거림 → 악보', music: '만들기: 들리는 음악 → 악보',
       humTitle: '흥얼거리거나 노래하세요', musicTitle: '음악을 듣고 있어요', recHint: '집기 = 끝내기\n▲ 스와이프 = 취소',
@@ -47,6 +51,10 @@
       done: '완성: 음표 {n}개 · ♩{bpm}', noMic: '안경이 마이크 사용을 허락하지 않았어요.\n휴대폰 만들기에서 녹음한 뒤 안경으로 보내 주세요.',
       noNotes: '들린 음이 없어요. 더 가까이, 더 크게 해 보세요.', failed: '악보로 만들지 못했어요.', tooShort: '너무 짧아요. 2초 이상 녹음해 주세요.',
       pinchBack: '집기 = 돌아가기',
+      openSong: '다른 곡 열기', songsTitle: '곡 목록', songsKeys: '▲▼ 고르기 · 집기 = 열기 · ◀ 뒤로',
+      onlyOne: '안경에 이 곡만 있어요.\n휴대폰 악보 위 👓 안경 버튼으로 더 보내 주세요.',
+      create: '악보 만들기', onPhone: '휴대폰에서',
+      createInfo: '안경은 앱이 마이크를 쓸 수 없어요.\n휴대폰 만들기에서 녹음한 뒤\n악보 위 👓 안경 버튼으로 보내 주세요.',
     },
   };
   const lang = /^ko/i.test(navigator.language || '') ? 'ko' : 'en';
@@ -70,7 +78,8 @@
     get(k, d) { try { const v = localStorage.getItem('mmg-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('mmg-' + k, JSON.stringify(v)); } catch (e) { /* 저장 공간이 없으면 이번만 */ } },
   };
-  const prefs = Object.assign({ metro: false, clickVol: 0.7, acc: false, size: 1, view: 'score', turn: 'scroll', perf: false, hinted: false }, store.get('prefs', {}));
+  const prefs = Object.assign({ metro: false, clickVol: 0.7, acc: false, size: 1, view: 'score', turn: 'page', perf: false, hinted: false }, store.get('prefs', {}));
+  if (!prefs.v4) { prefs.turn = 'page'; prefs.v4 = true; store.set('prefs', prefs); } // 기본은 페이지 넘김 (한 화면씩, 잘린 줄 없이)
   const savePrefs = () => store.set('prefs', prefs);
   let library = store.get('lib', []); // [{ id, title, xml, bpm, transpose, sections }]
   let current = store.get('cur', null);
@@ -127,7 +136,7 @@
   const player = new audio.Player();
   let osmd = null, tl = null, song = null, sections = [], starts = [], lyricsByMeasure = [], step = -1, bpm = 100, transpose = 0, fifths = 0, minor = false;
   let systems = [], pages = [], shownTop = null, sheetH = 0;
-  let menuOpen = false, menuSel = 0, lastKey = '', secPick = 0;
+  let menuOpen = false, menuSel = 0, lastKey = '', secPick = 0, menuMode = 'main', hasMic = false;
 
   function toast(msg, ms) {
     const el = $('toast');
@@ -166,6 +175,9 @@
       });
     }
     osmd.setOptions({ drawPartNames: info.partCount > 1 });
+    // 줄 사이를 조금 좁게 (안경 화면에 한 줄이라도 더)
+    const R = osmd.EngravingRules || (osmd.rules);
+    if (R) { R.MinimumDistanceBetweenSystems = 4.5; R.MinSkyBottomDistBetweenSystems = 3.5; R.PageTopMargin = 2; }
     await osmd.load(xml);
     osmd.zoom = ZOOM[prefs.size] || ZOOM[1];
     osmd.render();
@@ -328,6 +340,13 @@
     } else {
       top = systems[si] ? systems[si].top : 0;
     }
+    // 페이지 넘김: 이 페이지에 다 들어가는 줄까지만 보이고, 잘린 다음 줄은 가린다 (다음 페이지 맨 위에 나온다)
+    const paperEl = $('paper');
+    if (prefs.turn === 'page' && pages.length) {
+      const pg = pages[pageOf(si)], last = systems[pg.last];
+      const cut = Math.max(0, sheetH - (last ? last.bottom : sheetH));
+      paperEl.style.clipPath = 'inset(' + Math.max(0, top) + 'px 0 ' + cut + 'px 0)';
+    } else paperEl.style.clipPath = '';
     if (shownTop === null || Math.abs(top - shownTop) > 1) {
       const paper = $('paper');
       paper.classList.toggle('smooth', prefs.turn !== 'page' && shownTop !== null);
@@ -396,9 +415,11 @@
   function menuItems() {
     const list = songs();
     const idx = Math.max(0, list.findIndex((x) => x.id === (song && song.id)));
-    const items = [
-      { id: 'hum', label: t('hum'), value: '' },
-      { id: 'music', label: t('music'), value: '' },
+    const items = [{ id: 'songs', label: t('openSong'), value: idx + 1 + ' / ' + list.length }];
+    // 안경 웹앱은 마이크를 쓸 수 없다 (Meta 정책). 마이크가 있는 기기에서만 바로 만들기를 보인다.
+    if (hasMic) items.push({ id: 'hum', label: t('hum'), value: '' }, { id: 'music', label: t('music'), value: '' });
+    else items.push({ id: 'create', label: t('create'), value: t('onPhone') });
+    items.push(
       { id: 'turn', label: t('turn'), value: prefs.turn === 'page' ? t('pageMode') : t('scroll'), adj: true },
       { id: 'perf', label: t('perf'), value: prefs.perf ? t('on') : t('off') },
       { id: 'tempo', label: t('tempo'), value: '♩ ' + bpm, adj: true },
@@ -410,7 +431,7 @@
       { id: 'acc', label: t('acc'), value: prefs.acc ? t('on') : t('off') },
       { id: 'view', label: t('viewMode'), value: prefs.view === 'lyrics' ? t('viewLyrics') : t('viewScore') },
       { id: 'input', label: t('input'), value: lastKey ? t('lastKey', { k: lastKey }) : '—' },
-    ];
+    );
     if (song && !song.demo) items.push({ id: 'del', label: t('del'), value: '' });
     items.push({ id: 'close', label: t('close'), value: '' });
     return items;
@@ -421,7 +442,8 @@
     const h = document.createElement('h2');
     h.textContent = 'Musicmory · ' + t('menu') + ' · ' + VERSION;
     el.appendChild(h);
-    const items = menuItems();
+    if (menuMode === 'songs') h.textContent = t('songsTitle') + ' · ' + songs().length;
+    const items = menuMode === 'songs' ? songItems() : menuItems();
     menuSel = Math.max(0, Math.min(menuSel, items.length - 1));
     // 한 화면에 9줄까지: 고른 줄이 보이도록 잘라서 보인다
     const per = 9;
@@ -439,17 +461,42 @@
     });
     const keys = document.createElement('div');
     keys.className = 'keys';
-    keys.textContent = t('menuKeys');
+    keys.textContent = t(menuMode === 'songs' ? 'songsKeys' : 'menuKeys');
     el.appendChild(keys);
+  }
+  // 곡 목록: 안경에 저장된 곡들 (휴대폰에서 보낸 순서, 최근 것이 위)
+  function songItems() {
+    return songs().map((x) => ({ id: 'open', song: x, label: (x.demo ? t('demo') + ' · ' : '') + x.title, value: song && x.id === song.id ? '▶' : '' }))
+      .concat([{ id: 'back', label: '◀ ' + t('menu'), value: '' }]);
+  }
+  function openSongList() {
+    menuMode = 'songs';
+    const list = songs();
+    menuSel = Math.max(0, list.findIndex((x) => song && x.id === song.id));
+    renderMenu();
+    if (list.length < 2) toast(t('onlyOne'), 3200);
+  }
+  async function songListAction(a) {
+    const items = songItems(), n = items.length;
+    if (a === 'up') { menuSel = (menuSel - 1 + n) % n; renderMenu(); }
+    else if (a === 'down') { menuSel = (menuSel + 1) % n; renderMenu(); }
+    else if (a === 'left' || a === 'back' || (a === 'ok' && items[menuSel].id === 'back')) { menuMode = 'main'; menuSel = 0; renderMenu(); }
+    else if (a === 'ok') {
+      const it = items[menuSel];
+      closeMenu();
+      if (it.song && (!song || it.song.id !== song.id)) { await openSong(it.song); toast(it.song.title, 1400); }
+    }
   }
   function openMenu() {
     menuOpen = true;
+    menuMode = 'main';
     menuSel = 0;
     $('menu').hidden = false;
     renderMenu();
   }
   function closeMenu() {
     menuOpen = false;
+    menuMode = 'main';
     $('menu').hidden = true;
   }
   async function menuChange(dir, press) {
@@ -501,6 +548,8 @@
         toast(t('removed'));
         await openSong(songs()[0]);
         break;
+      case 'songs': if (press || dir > 0) openSongList(); return;
+      case 'create': if (press) toast(t('createInfo'), 5000); return;
       case 'hum': case 'music': if (press) { closeMenu(); startCreate(it.id).catch((e) => recMessage(t('failed') + ' (' + (e && e.message) + ')')); } return;
       case 'close': if (press) closeMenu(); return;
       default: break;
@@ -601,6 +650,7 @@
       else if (rec.state === 'msg' && (a === 'ok' || a === 'back' || a === 'up')) closeRec();
       return;
     }
+    if (menuOpen && menuMode === 'songs') { await songListAction(a); return; }
     if (menuOpen) {
       const n = menuItems().length;
       if (a === 'up') { menuSel = (menuSel - 1 + n) % n; renderMenu(); }
@@ -637,7 +687,15 @@
   document.addEventListener('focusin', (e) => { if (e.target && e.target.blur && e.target !== document.body) e.target.blur(); });
 
   /* ---------- 시작 ---------- */
+  async function probeMic() {
+    try {
+      const md = navigator.mediaDevices;
+      if (!md || !md.getUserMedia || !md.enumerateDevices) return false;
+      return (await md.enumerateDevices()).some((d) => d.kind === 'audioinput');
+    } catch (e) { return false; }
+  }
   async function start() {
+    hasMic = await probeMic();
     let added = null;
     try { added = await readLink(); } catch (e) { showErr('⚠ ' + e.message); }
     $('app').classList.toggle('perf', !!prefs.perf);
@@ -655,7 +713,7 @@
   window.SA.glasses = {
     get timeline() { return tl; }, get step() { return step; }, get song() { return song; }, get bpm() { return bpm; }, get transpose() { return transpose; },
     get sections() { return sections; }, get pages() { return pages; }, get systems() { return systems; }, get shownTop() { return shownTop; },
-    player, prefs, onAction, get menuOpen() { return menuOpen; }, get rec() { return rec; }, get library() { return library; },
+    player, prefs, onAction, get menuOpen() { return menuOpen; }, get menuMode() { return menuMode; }, get hasMic() { return hasMic; }, get rec() { return rec; }, get library() { return library; },
   };
   start().catch((e) => { showErr('⚠ ' + (e && e.message)); $('loading').textContent = String(e && e.message); });
 })();

@@ -389,7 +389,7 @@
 
   /* ---------- 3차 추가: 악보 위 편집, 메모, 내보내기, 공유, 박자·조 ---------- */
   Object.assign(en, {
-    edit: 'Edit', markup: 'Notes', share: 'Share', by: 'Music by {name}', 'composer.add': 'Add composer',
+    edit: 'Edit', markup: 'Pen', share: 'Share', by: 'Music by {name}', 'composer.add': 'Add composer',
     'ed.pick': 'Tap a note. Drag the highlight up or down, or press ↑ ↓, to move it by half steps. Tap a lyric or chord to retype it.',
     'ed.split': 'Split ½', 'ed.join': 'Join next', 'ed.note': 'Rest ↔ note', 'ed.slur': 'Slur', 'ed.undo': 'Undo',
     'ink.pen': 'Pen', 'ink.hi': 'Highlighter', 'ink.text': 'Text', 'ink.erase': 'Eraser', 'ink.hint': 'Write on the score with a finger, pencil or mouse. Notes stay with their bar when you transpose or resize.',
@@ -412,7 +412,7 @@
     'sec.jump': 'Press {n} to jump here',
   });
   Object.assign(ko, {
-    edit: '수정', markup: '메모', share: '공유', by: '작곡 {name}', 'composer.add': '작곡가 넣기',
+    edit: '수정', markup: '펜', share: '공유', by: '작곡 {name}', 'composer.add': '작곡가 넣기',
     'ed.pick': '음표를 누르세요. 표시된 부분을 위아래로 끌거나 ↑ ↓ 키를 누르면 반음씩 움직입니다. 가사나 코드를 누르면 바로 고칠 수 있습니다.',
     'ed.split': '반으로 나누기', 'ed.join': '다음 음과 합치기', 'ed.note': '쉼표 ↔ 음표', 'ed.slur': '이음줄', 'ed.undo': '되돌리기',
     'ink.pen': '펜', 'ink.hi': '형광펜', 'ink.text': '글자', 'ink.erase': '지우개', 'ink.hint': '손가락, 펜, 마우스로 악보 위에 적으세요. 조옮김하거나 크기를 바꿔도 메모는 그 마디를 따라갑니다.',
@@ -435,7 +435,7 @@
     'sec.jump': '{n} 키를 누르면 여기로 갑니다',
   });
   Object.assign(zh, {
-    edit: '编辑', markup: '批注', share: '分享', by: '作曲 {name}', 'composer.add': '添加作曲者',
+    edit: '编辑', markup: '画笔', share: '分享', by: '作曲 {name}', 'composer.add': '添加作曲者',
     'ed.pick': '点按一个音符。上下拖动高亮处，或按 ↑ ↓，可按半音移动。点按歌词或和弦可直接重新输入。',
     'ed.split': '对半拆分', 'ed.join': '与下一个合并', 'ed.note': '休止符 ↔ 音符', 'ed.slur': '连线', 'ed.undo': '撤销',
     'ink.pen': '笔', 'ink.hi': '荧光笔', 'ink.text': '文字', 'ink.erase': '橡皮', 'ink.hint': '用手指、触控笔或鼠标在乐谱上书写。移调或缩放后，批注仍跟随所在小节。',
@@ -458,7 +458,7 @@
     'sec.jump': '按 {n} 跳到这里',
   });
   Object.assign(ja, {
-    edit: '編集', markup: 'メモ', share: '共有', by: '作曲 {name}', 'composer.add': '作曲者を追加',
+    edit: '編集', markup: 'ペン', share: '共有', by: '作曲 {name}', 'composer.add': '作曲者を追加',
     'ed.pick': '音符をタップしてください。ハイライトを上下にドラッグするか ↑ ↓ キーで半音ずつ動かせます。歌詞やコードをタップすると直接書き直せます。',
     'ed.split': '半分に分割', 'ed.join': '次の音と結合', 'ed.note': '休符 ↔ 音符', 'ed.slur': 'スラー', 'ed.undo': '元に戻す',
     'ink.pen': 'ペン', 'ink.hi': '蛍光ペン', 'ink.text': '文字', 'ink.erase': '消しゴム', 'ink.hint': '指、ペン、マウスで楽譜に書き込めます。移調やサイズ変更をしても、メモはその小節に付いていきます。',
@@ -481,7 +481,7 @@
     'sec.jump': '{n} キーでここへ移動',
   });
   Object.assign(es, {
-    edit: 'Editar', markup: 'Notas', share: 'Compartir', by: 'Música de {name}', 'composer.add': 'Añadir compositor',
+    edit: 'Editar', markup: 'Lápiz', share: 'Compartir', by: 'Música de {name}', 'composer.add': 'Añadir compositor',
     'ed.pick': 'Toca una nota. Arrastra el resaltado hacia arriba o abajo, o pulsa ↑ ↓, para moverla por semitonos. Toca una letra o un acorde para reescribirlo.',
     'ed.split': 'Dividir ½', 'ed.join': 'Unir con la siguiente', 'ed.note': 'Silencio ↔ nota', 'ed.slur': 'Ligadura', 'ed.undo': 'Deshacer',
     'ink.pen': 'Lápiz', 'ink.hi': 'Resaltador', 'ink.text': 'Texto', 'ink.erase': 'Goma', 'ink.hint': 'Escribe sobre la partitura con el dedo, un lápiz o el ratón. Las notas siguen a su compás al transponer o cambiar el tamaño.',
@@ -509,8 +509,8 @@
   Object.assign(en, {
     'view.label': 'View', 'view.lead': 'Lead sheet', 'view.piano': '+ Piano', 'view.tab': '+ Guitar TAB',
     'err.needChords': 'A piano part needs chord symbols. Use Tools → Auto chords first.',
-    'tool.listen': 'Follow my playing…', 'li.title': 'Follow my playing',
-    'li.hint': 'Play or sing the melody. The score moves on when it hears the right note, and marks each note: green in tune, yellow a little off, red when another note came first.',
+    'tool.listen': 'Practice check…', 'li.title': 'Practice check: play or sing, and see which notes were right',
+    'li.hint': 'For practising on your own. Press Start, then play or sing the melody from the highlighted note. The app listens and moves to the next note only when it hears the right one, and colours each note: green = right, yellow = a little out of tune, red = a different note came first. At the end you get a score. (This does not change the music; to change notes, use Sing on the bottom bar or Edit.)',
     'li.start': 'Start listening', 'li.stop': 'Stop', 'li.listening': 'Listening. Start from the highlighted note.',
     'li.done': '{ok} in tune, {off} a little off, {miss} wrong first, out of {n} notes.',
     'li.noMicPreview': "Listening needs a microphone, which this preview page can't use. It works once the app is hosted at its own address.",
@@ -522,8 +522,8 @@
   Object.assign(ko, {
     'view.label': '보기', 'view.lead': '리드시트', 'view.piano': '+ 피아노', 'view.tab': '+ 기타 TAB',
     'err.needChords': '피아노 악보를 만들려면 코드 기호가 필요합니다. 먼저 도구 → 자동 코드를 쓰세요.',
-    'tool.listen': '내 연주 따라가기…', 'li.title': '내 연주 따라가기',
-    'li.hint': '멜로디를 연주하거나 부르세요. 맞는 음이 들리면 다음 음표로 넘어가고, 음표마다 표시합니다: 초록은 정확, 노랑은 조금 벗어남, 빨강은 다른 음을 먼저 낸 경우입니다.',
+    'tool.listen': '연습 채점…', 'li.title': '연습 채점: 내가 연주·노래하면 맞았는지 표시',
+    'li.hint': '혼자 연습할 때 쓰는 기능이에요. 시작을 누르고, 표시된 음표부터 멜로디를 악기로 연주하거나 노래하세요. 앱이 듣고 맞는 음이 나오면 다음 음표로 넘어가며 음표마다 색을 칠해요: 초록 = 맞음, 노랑 = 음정이 조금 벗어남, 빨강 = 다른 음을 먼저 냄. 끝나면 몇 개 맞았는지 알려 줘요. (악보는 바뀌지 않아요. 음을 바꾸려면 아래 🎤 불러서 고치기나 수정을 쓰세요.)',
     'li.start': '듣기 시작', 'li.stop': '멈추기', 'li.listening': '듣고 있습니다. 표시된 음표부터 시작하세요.',
     'li.done': '음표 {n}개 중 정확 {ok}개, 조금 벗어남 {off}개, 틀린 음 먼저 {miss}개.',
     'li.noMicPreview': '듣기에는 마이크가 필요한데 이 미리보기 페이지에서는 쓸 수 없습니다. 앱을 정식 주소에 올리면 됩니다.',
@@ -535,8 +535,8 @@
   Object.assign(zh, {
     'view.label': '视图', 'view.lead': '主旋律谱', 'view.piano': '+ 钢琴', 'view.tab': '+ 吉他 TAB',
     'err.needChords': '生成钢琴谱需要和弦标记。请先用 工具 → 自动和弦。',
-    'tool.listen': '跟随我的演奏…', 'li.title': '跟随我的演奏',
-    'li.hint': '演奏或演唱旋律。听到正确的音后乐谱会前进，并为每个音符做标记：绿色为准确，黄色为稍有偏差，红色为先发出了别的音。',
+    'tool.listen': '练习评分…', 'li.title': '练习评分：演奏或演唱，看看哪些音对了',
+    'li.hint': '用于自己练习。点开始，从高亮的音符开始演奏或演唱旋律。应用会听，只有听到正确的音才前进，并给每个音符上色：绿 = 正确，黄 = 音准稍偏，红 = 先发出了别的音。结束时显示得分。（不会修改乐谱；要改音请用底部的🎤或编辑。）',
     'li.start': '开始聆听', 'li.stop': '停止', 'li.listening': '正在聆听。请从高亮的音符开始。',
     'li.done': '共 {n} 个音符：准确 {ok} 个，稍有偏差 {off} 个，先出错 {miss} 个。',
     'li.noMicPreview': '聆听需要麦克风，但此预览页面无法使用。应用部署到正式网址后即可使用。',
@@ -548,8 +548,8 @@
   Object.assign(ja, {
     'view.label': '表示', 'view.lead': 'リードシート', 'view.piano': '+ ピアノ', 'view.tab': '+ ギター TAB',
     'err.needChords': 'ピアノ譜を作るにはコード記号が必要です。先に ツール → 自動コード を使ってください。',
-    'tool.listen': '演奏に合わせて進む…', 'li.title': '演奏に合わせて進む',
-    'li.hint': 'メロディを演奏するか歌ってください。正しい音が聞こえると次の音符に進み、音符ごとに印を付けます：緑は正確、黄は少しずれ、赤は別の音が先に出た場合です。',
+    'tool.listen': '練習チェック…', 'li.title': '練習チェック：演奏・歌って、合っていたか表示',
+    'li.hint': '一人で練習するときの機能です。開始を押し、ハイライトされた音符からメロディを演奏するか歌ってください。正しい音が聞こえたときだけ次へ進み、音符に色を付けます：緑 = 正しい、黄 = 少し音程がずれた、赤 = 別の音が先に出た。最後に結果を表示します。（楽譜は変わりません。音を変えるには下の🎤か編集を使ってください。）',
     'li.start': '聞き取り開始', 'li.stop': '停止', 'li.listening': '聞いています。ハイライトされた音符から始めてください。',
     'li.done': '音符 {n} 個中、正確 {ok} 個、少しずれ {off} 個、先に違う音 {miss} 個。',
     'li.noMicPreview': '聞き取りにはマイクが必要ですが、このプレビューページでは使えません。アプリを正式なアドレスで公開すると使えます。',
@@ -561,8 +561,8 @@
   Object.assign(es, {
     'view.label': 'Vista', 'view.lead': 'Partitura guía', 'view.piano': '+ Piano', 'view.tab': '+ TAB de guitarra',
     'err.needChords': 'La parte de piano necesita cifrado. Usa primero Herramientas → Acordes automáticos.',
-    'tool.listen': 'Seguir mi interpretación…', 'li.title': 'Seguir mi interpretación',
-    'li.hint': 'Toca o canta la melodía. La partitura avanza cuando oye la nota correcta y marca cada nota: verde afinada, amarillo algo desviada, rojo cuando sonó otra nota antes.',
+    'tool.listen': 'Revisión de práctica…', 'li.title': 'Revisión de práctica: toca o canta y mira qué notas acertaste',
+    'li.hint': 'Para practicar por tu cuenta. Pulsa Empezar y toca o canta la melodía desde la nota resaltada. La app escucha y solo avanza cuando oye la nota correcta, y colorea cada nota: verde = correcta, amarillo = algo desafinada, rojo = sonó otra nota antes. Al final verás el resultado. (No cambia la partitura; para cambiar notas usa 🎤 abajo o Editar.)',
     'li.start': 'Empezar a escuchar', 'li.stop': 'Parar', 'li.listening': 'Escuchando. Empieza por la nota resaltada.',
     'li.done': 'De {n} notas: {ok} afinadas, {off} algo desviadas, {miss} con otra nota antes.',
     'li.noMicPreview': 'Para escuchar hace falta un micrófono, que esta página de vista previa no puede usar. Funcionará cuando la app esté alojada en su propia dirección.',
@@ -636,26 +636,128 @@
   Object.assign(es, { 'lic.title': 'Licencias de código abierto', 'lic.intro': 'Musicmory usa el siguiente software de código abierto.' });
 
   /* ---------- 안경으로 보내기 ---------- */
-  Object.assign(en, { 'tool.glasses': 'Send to glasses…', 'gl.title': 'Send to glasses',
+  Object.assign(en, { 'gl.short': '👓 Glasses', 'tool.glasses': 'Send to glasses…', 'gl.title': 'Send to glasses',
     'gl.hint': 'Opens this score on Meta Ray-Ban Display. The glasses keep every song you send, so you only do this once per song.',
     'gl.step1': 'Copy the link below.', 'gl.step2': 'In the Meta AI app: Web Apps → Add (or edit Musicmory) → paste the link → Save.', 'gl.step3': 'Open Musicmory on the glasses. Swipe ◀ ▶ for sections, pinch to play, swipe ▲ for the menu.',
     'gl.copy': 'Copy link', 'gl.preview': 'Preview', 'gl.copied': 'Link copied. Paste it in the Meta AI app.', 'gl.size': 'Link size: {n} KB', 'gl.noZip': 'This browser cannot make the link. Try Chrome.' });
-  Object.assign(ko, { 'tool.glasses': '안경으로 보내기…', 'gl.title': '안경으로 보내기',
+  Object.assign(ko, { 'gl.short': '👓 안경', 'tool.glasses': '안경으로 보내기…', 'gl.title': '안경으로 보내기',
     'gl.hint': '이 악보를 Meta Ray-Ban Display에서 엽니다. 안경은 보낸 곡을 모두 기억하니, 곡마다 한 번만 하면 됩니다.',
     'gl.step1': '아래 링크를 복사하세요.', 'gl.step2': 'Meta AI 앱: Web Apps → 추가(또는 Musicmory 수정) → 링크 붙여넣기 → Save.', 'gl.step3': '안경에서 Musicmory를 여세요. ◀ ▶ 스와이프는 구간 이동, 집기는 재생, ▲ 스와이프는 메뉴입니다.',
     'gl.copy': '링크 복사', 'gl.preview': '미리 보기', 'gl.copied': '링크를 복사했어요. Meta AI 앱에 붙여 넣으세요.', 'gl.size': '링크 크기: {n} KB', 'gl.noZip': '이 브라우저에서는 링크를 만들 수 없어요. Chrome으로 해 보세요.' });
-  Object.assign(zh, { 'tool.glasses': '发送到眼镜…', 'gl.title': '发送到眼镜',
+  Object.assign(zh, { 'gl.short': '👓 眼镜', 'tool.glasses': '发送到眼镜…', 'gl.title': '发送到眼镜',
     'gl.hint': '在 Meta Ray-Ban Display 上打开这份乐谱。眼镜会记住你发送的每首歌，每首只需发送一次。',
     'gl.step1': '复制下面的链接。', 'gl.step2': '在 Meta AI 应用中：Web Apps → 添加（或编辑 Musicmory）→ 粘贴链接 → Save。', 'gl.step3': '在眼镜上打开 Musicmory。左右滑动切换段落，捏合播放，上滑打开菜单。',
     'gl.copy': '复制链接', 'gl.preview': '预览', 'gl.copied': '链接已复制。请粘贴到 Meta AI 应用中。', 'gl.size': '链接大小：{n} KB', 'gl.noZip': '此浏览器无法生成链接。请使用 Chrome。' });
-  Object.assign(ja, { 'tool.glasses': 'グラスに送る…', 'gl.title': 'グラスに送る',
+  Object.assign(ja, { 'gl.short': '👓 グラス', 'tool.glasses': 'グラスに送る…', 'gl.title': 'グラスに送る',
     'gl.hint': 'この楽譜を Meta Ray-Ban Display で開きます。送った曲はグラスに保存されるので、1曲につき1回で済みます。',
     'gl.step1': '下のリンクをコピーします。', 'gl.step2': 'Meta AI アプリで：Web Apps → 追加（または Musicmory を編集）→ リンクを貼り付け → Save。', 'gl.step3': 'グラスで Musicmory を開きます。左右スワイプでセクション移動、つまんで再生、上スワイプでメニュー。',
     'gl.copy': 'リンクをコピー', 'gl.preview': 'プレビュー', 'gl.copied': 'リンクをコピーしました。Meta AI アプリに貼り付けてください。', 'gl.size': 'リンクのサイズ：{n} KB', 'gl.noZip': 'このブラウザではリンクを作れません。Chrome をお試しください。' });
-  Object.assign(es, { 'tool.glasses': 'Enviar a las gafas…', 'gl.title': 'Enviar a las gafas',
+  Object.assign(es, { 'gl.short': '👓 Gafas', 'tool.glasses': 'Enviar a las gafas…', 'gl.title': 'Enviar a las gafas',
     'gl.hint': 'Abre esta partitura en las Meta Ray-Ban Display. Las gafas guardan cada canción que envías, así que basta con hacerlo una vez por canción.',
     'gl.step1': 'Copia el enlace de abajo.', 'gl.step2': 'En la app Meta AI: Web Apps → Añadir (o editar Musicmory) → pega el enlace → Save.', 'gl.step3': 'Abre Musicmory en las gafas. Desliza ◀ ▶ para cambiar de sección, pellizca para reproducir y desliza ▲ para el menú.',
     'gl.copy': 'Copiar enlace', 'gl.preview': 'Vista previa', 'gl.copied': 'Enlace copiado. Pégalo en la app Meta AI.', 'gl.size': 'Tamaño del enlace: {n} KB', 'gl.noZip': 'Este navegador no puede crear el enlace. Prueba con Chrome.' });
+
+  /* ---------- 제목 바꾸기 · 피아노 편곡 · 실시간 악보 · 노래 목소리 ---------- */
+  Object.assign(en, { 'title.rename': 'Rename', 'pn.style': 'Piano style', 'pn.auto': 'Auto arrangement', 'pn.ballad': 'Ballad (flowing)', 'pn.pop': 'Pop (rhythmic)', 'pn.waltz': 'Waltz (3/4)', 'pn.block': 'Simple chords',
+    'cr.grid': 'Rhythm', 'cr.grid8': '♪ Eighth notes', 'cr.grid16': '♬ Sixteenth notes', 'cr.grid4': '♩ Quarter notes', 'live.bar': 'Bar {n}',
+    'mix.sing': 'Sing lyrics', 'mix.singHint': 'A synthesized voice sings the melody on its lyrics.', 'mix.noLyrics': 'This score has no lyrics yet, so the voice sings "ah". Add lyrics in Tools → Lyrics.',
+    'ly.hint': 'Paste the lyrics. Each line starts on a new musical phrase, and English words are split into syllables automatically (or use hyphens: Twin-kle). Korean, Chinese and Japanese go one character per note. Type _ to skip a note.' });
+  Object.assign(ko, { 'title.rename': '제목 바꾸기', 'pn.style': '피아노 스타일', 'pn.auto': '자동 편곡', 'pn.ballad': '발라드 (펼침화음)', 'pn.pop': '팝 (리듬)', 'pn.waltz': '왈츠 (3/4)', 'pn.block': '간단한 화음',
+    'cr.grid': '박자 맞춤', 'cr.grid8': '♪ 8분음표', 'cr.grid16': '♬ 16분음표', 'cr.grid4': '♩ 4분음표', 'live.bar': '{n}마디',
+    'mix.sing': '가사로 노래', 'mix.singHint': '합성 목소리가 가사를 붙여 멜로디를 불러 줍니다.', 'mix.noLyrics': '아직 가사가 없어서 "아~"로 부릅니다. 도구 → 가사에서 가사를 넣어 보세요.',
+    'ly.hint': '가사를 붙여 넣으세요. 줄마다 새 소절(프레이즈)의 첫 음부터 들어가고, 영어 낱말은 음절로 자동으로 나눕니다(직접 나누려면 Twin-kle처럼 하이픈). 한글·한자·가나는 한 글자가 한 음에 들어갑니다. 음을 건너뛰려면 _ 를 넣으세요.' });
+  Object.assign(zh, { 'title.rename': '重命名', 'pn.style': '钢琴风格', 'pn.auto': '自动编配', 'pn.ballad': '抒情（分解和弦）', 'pn.pop': '流行（节奏）', 'pn.waltz': '华尔兹（3/4）', 'pn.block': '简单和弦',
+    'cr.grid': '节奏对齐', 'cr.grid8': '♪ 八分音符', 'cr.grid16': '♬ 十六分音符', 'cr.grid4': '♩ 四分音符', 'live.bar': '第 {n} 小节',
+    'mix.sing': '唱出歌词', 'mix.singHint': '合成人声按歌词演唱旋律。', 'mix.noLyrics': '这份乐谱还没有歌词，人声会唱"啊"。请在 工具 → 歌词 中添加。',
+    'ly.hint': '粘贴歌词。每一行从新的乐句开始，英文单词会自动分成音节（也可用连字符：Twin-kle）。中文、韩文和日文每个字对应一个音。输入 _ 可跳过一个音。' });
+  Object.assign(ja, { 'title.rename': 'タイトルを変更', 'pn.style': 'ピアノのスタイル', 'pn.auto': '自動アレンジ', 'pn.ballad': 'バラード（分散和音）', 'pn.pop': 'ポップ（リズム）', 'pn.waltz': 'ワルツ（3/4）', 'pn.block': 'シンプルな和音',
+    'cr.grid': 'リズム補正', 'cr.grid8': '♪ 8分音符', 'cr.grid16': '♬ 16分音符', 'cr.grid4': '♩ 4分音符', 'live.bar': '{n}小節',
+    'mix.sing': '歌詞で歌う', 'mix.singHint': '合成音声が歌詞でメロディーを歌います。', 'mix.noLyrics': 'まだ歌詞がないので「あー」で歌います。ツール → 歌詞 で入れてください。',
+    'ly.hint': '歌詞を貼り付けます。行ごとに新しいフレーズの最初の音から入り、英単語は自動で音節に分けます（ハイフンでも可：Twin-kle）。日本語・韓国語・中国語は1文字が1音に入ります。音符を飛ばすには _ を入力します。' });
+  Object.assign(es, { 'title.rename': 'Cambiar nombre', 'pn.style': 'Estilo de piano', 'pn.auto': 'Arreglo automático', 'pn.ballad': 'Balada (arpegios)', 'pn.pop': 'Pop (rítmico)', 'pn.waltz': 'Vals (3/4)', 'pn.block': 'Acordes simples',
+    'cr.grid': 'Ritmo', 'cr.grid8': '♪ Corcheas', 'cr.grid16': '♬ Semicorcheas', 'cr.grid4': '♩ Negras', 'live.bar': 'Compás {n}',
+    'mix.sing': 'Cantar la letra', 'mix.singHint': 'Una voz sintetizada canta la melodía con su letra.', 'mix.noLyrics': 'Esta partitura aún no tiene letra, así que la voz canta "ah". Añádela en Herramientas → Letra.',
+    'ly.hint': 'Pega la letra. Cada línea empieza en una nueva frase musical y las palabras en inglés se dividen en sílabas automáticamente (o usa guiones: Twin-kle). El coreano, el chino y el japonés van a un carácter por nota. Escribe _ para saltar una nota.' });
+
+  Object.assign(en, { 'diag.title': 'Sound & mic check', 'diag.hint': 'If you hear nothing or the tuner does not move, run this and send a screenshot of the result.', 'diag.run': 'Run check', 'diag.beep': 'A short beep just played. Did you hear it?', 'diag.sing': 'Now sing or hum for 2 seconds…', 'diag.silent': 'no sound is coming in from the mic' });
+  Object.assign(ko, { 'diag.title': '소리·마이크 점검', 'diag.hint': '소리가 안 나거나 튜너가 안 움직이면 눌러 보고, 결과 화면을 캡처해서 보내 주세요.', 'diag.run': '점검하기', 'diag.beep': '방금 "삐" 소리를 냈어요. 들렸나요?', 'diag.sing': '이제 2초 동안 노래하거나 흥얼거려 보세요…', 'diag.silent': '마이크로 소리가 들어오지 않아요' });
+  Object.assign(zh, { 'diag.title': '声音与麦克风检查', 'diag.hint': '如果没有声音或调音器不动，请运行检查并发送结果截图。', 'diag.run': '开始检查', 'diag.beep': '刚刚播放了一声"哔"。听到了吗？', 'diag.sing': '现在请唱或哼 2 秒…', 'diag.silent': '麦克风没有收到声音' });
+  Object.assign(ja, { 'diag.title': '音とマイクのチェック', 'diag.hint': '音が出ない・チューナーが動かないときは実行して、結果のスクリーンショットを送ってください。', 'diag.run': 'チェックする', 'diag.beep': '短い「ピッ」を鳴らしました。聞こえましたか？', 'diag.sing': '2秒間、歌うかハミングしてください…', 'diag.silent': 'マイクから音が入っていません' });
+  Object.assign(es, { 'diag.title': 'Prueba de sonido y micrófono', 'diag.hint': 'Si no oyes nada o el afinador no se mueve, ejecuta la prueba y envía una captura del resultado.', 'diag.run': 'Probar', 'diag.beep': 'Acaba de sonar un pitido corto. ¿Lo oíste?', 'diag.sing': 'Ahora canta o tararea durante 2 segundos…', 'diag.silent': 'no entra sonido por el micrófono' });
+
+  /* ---------- 녹음 개편: 주변 음악, 이어 녹음·다시 녹음, 내 녹음 ---------- */
+  Object.assign(en, {
+    'cr.kind': 'Listen to', 'cr.kindVoice': 'My voice / instrument', 'cr.kindMusic': 'Music playing nearby',
+    'cr.target': 'Put it in', 'cr.tNew': 'A new score', 'cr.tAppend': 'The end of the open score', 'cr.tReplace': 'The open score, from bar…', 'cr.fromBar': 'Bar',
+    'cr.noOpen': 'Open a score first (Library), then come back here.',
+    'cr.appendNote': 'Adds to the end of "{title}" at ♩ = {bpm} in {time}.', 'cr.replaceNote': 'Re-records "{title}" from bar {bar} at ♩ = {bpm} in {time}. Only the bars you sing are replaced.',
+    'cr.appended': 'Added {n} bars from bar {bar}. Undo puts it back.', 'cr.replaced': 'Replaced {n} bars from bar {bar}. Undo puts it back.',
+    'cr.listeningMusic': 'Listening to the music… Tap Stop when the part you want has played. Tempo and time signature are found from the music.',
+    'hr.done': 'Written as {what}: {n} notes at ♩ = {bpm}, {time}. Check it and fix with Edit.',
+    'rc.title': 'My recordings', 'rc.hint': 'Every recording is kept on this device. Play it, turn it into a score again (into a new score or the open one), or save it to Files.',
+    'rc.empty': 'No recordings yet.', 'rc.play': '▶ Play', 'rc.score': 'Score', 'rc.save': 'Save', 'rc.delete': 'Delete', 'rc.confirmDelete': 'Delete "{name}"?',
+    'rc.nameVoice': 'Singing', 'rc.nameMusic': 'Music',
+  });
+  Object.assign(ko, {
+    'cr.kind': '들을 소리', 'cr.kindVoice': '내 노래·악기', 'cr.kindMusic': '주변에서 트는 음악',
+    'cr.target': '넣을 곳', 'cr.tNew': '새 악보', 'cr.tAppend': '열린 악보 끝에 이어서', 'cr.tReplace': '열린 악보의 몇째 마디부터 다시', 'cr.fromBar': '마디',
+    'cr.noOpen': '먼저 보관함에서 악보를 연 뒤 여기로 돌아오세요.',
+    'cr.appendNote': '"{title}" 끝에 이어 붙입니다 (♩ = {bpm}, {time}).', 'cr.replaceNote': '"{title}"의 {bar}마디부터 다시 녹음합니다 (♩ = {bpm}, {time}). 부른 마디만 바뀝니다.',
+    'cr.appended': '{bar}마디부터 {n}마디를 이어 붙였어요. 되돌리기로 취소할 수 있어요.', 'cr.replaced': '{bar}마디부터 {n}마디를 바꿨어요. 되돌리기로 취소할 수 있어요.',
+    'cr.listeningMusic': '음악을 듣는 중… 원하는 부분이 끝나면 멈춤을 누르세요. 빠르기와 박자는 음악에서 찾아 맞춥니다.',
+    'hr.done': '{what}(으)로 썼습니다: 음 {n}개, ♩ = {bpm}, {time}박자. 확인한 뒤 수정으로 다듬어 주세요.',
+    'rc.title': '내 녹음', 'rc.hint': '녹음은 모두 이 기기에 보관됩니다. 다시 듣거나, 다시 악보로 만들거나(새 악보 또는 열린 악보에), 파일 앱에 저장할 수 있어요.',
+    'rc.empty': '아직 녹음이 없어요.', 'rc.play': '▶ 듣기', 'rc.score': '악보로', 'rc.save': '저장', 'rc.delete': '지우기', 'rc.confirmDelete': '"{name}"을(를) 지울까요?',
+    'rc.nameVoice': '노래', 'rc.nameMusic': '음악',
+  });
+  Object.assign(zh, {
+    'cr.kind': '听取', 'cr.kindVoice': '我的歌声 / 乐器', 'cr.kindMusic': '周围播放的音乐',
+    'cr.target': '放到', 'cr.tNew': '新乐谱', 'cr.tAppend': '已打开乐谱的末尾', 'cr.tReplace': '已打开乐谱，从第几小节起', 'cr.fromBar': '小节',
+    'cr.noOpen': '请先在乐谱库中打开一个乐谱，再回到这里。',
+    'cr.appendNote': '接在"{title}"末尾（♩ = {bpm}，{time}）。', 'cr.replaceNote': '从"{title}"第 {bar} 小节起重录（♩ = {bpm}，{time}）。只替换你唱的小节。',
+    'cr.appended': '已从第 {bar} 小节起添加 {n} 小节。可撤销。', 'cr.replaced': '已从第 {bar} 小节起替换 {n} 小节。可撤销。',
+    'cr.listeningMusic': '正在听音乐… 想要的部分放完后点停止。速度和拍号会从音乐中找出。',
+    'hr.done': '已写成{what}：{n} 个音，♩ = {bpm}，{time}。请检查并用编辑修正。',
+    'rc.title': '我的录音', 'rc.hint': '所有录音都保存在本设备上。可以播放、重新转成乐谱（新乐谱或已打开的乐谱），或保存到文件。',
+    'rc.empty': '还没有录音。', 'rc.play': '▶ 播放', 'rc.score': '转乐谱', 'rc.save': '保存', 'rc.delete': '删除', 'rc.confirmDelete': '删除"{name}"？',
+    'rc.nameVoice': '歌声', 'rc.nameMusic': '音乐',
+  });
+  Object.assign(ja, {
+    'cr.kind': '聞く音', 'cr.kindVoice': '自分の歌・楽器', 'cr.kindMusic': '近くで流れている音楽',
+    'cr.target': '入れる先', 'cr.tNew': '新しい楽譜', 'cr.tAppend': '開いている楽譜の最後に続けて', 'cr.tReplace': '開いている楽譜の○小節目から録り直し', 'cr.fromBar': '小節',
+    'cr.noOpen': '先にライブラリで楽譜を開いてから、ここに戻ってください。',
+    'cr.appendNote': '「{title}」の最後に続けます（♩ = {bpm}、{time}）。', 'cr.replaceNote': '「{title}」の{bar}小節目から録り直します（♩ = {bpm}、{time}）。歌った小節だけが変わります。',
+    'cr.appended': '{bar}小節目から{n}小節を追加しました。元に戻せます。', 'cr.replaced': '{bar}小節目から{n}小節を置き換えました。元に戻せます。',
+    'cr.listeningMusic': '音楽を聞いています… 欲しい部分が終わったら停止を押してください。テンポと拍子は音楽から見つけます。',
+    'hr.done': '{what}として書きました：音 {n} 個、♩ = {bpm}、{time}拍子。確認して編集で整えてください。',
+    'rc.title': '自分の録音', 'rc.hint': '録音はすべてこの端末に保存されます。再生、もう一度楽譜に（新しい楽譜か開いている楽譜に）、ファイルに保存ができます。',
+    'rc.empty': 'まだ録音はありません。', 'rc.play': '▶ 再生', 'rc.score': '楽譜に', 'rc.save': '保存', 'rc.delete': '削除', 'rc.confirmDelete': '「{name}」を削除しますか？',
+    'rc.nameVoice': '歌', 'rc.nameMusic': '音楽',
+  });
+  Object.assign(es, {
+    'cr.kind': 'Escuchar', 'cr.kindVoice': 'Mi voz / instrumento', 'cr.kindMusic': 'Música que suena cerca',
+    'cr.target': 'Ponerlo en', 'cr.tNew': 'Una partitura nueva', 'cr.tAppend': 'El final de la partitura abierta', 'cr.tReplace': 'La partitura abierta, desde el compás…', 'cr.fromBar': 'Compás',
+    'cr.noOpen': 'Abre primero una partitura en la Biblioteca y vuelve aquí.',
+    'cr.appendNote': 'Se añade al final de "{title}" a ♩ = {bpm} en {time}.', 'cr.replaceNote': 'Regraba "{title}" desde el compás {bar} a ♩ = {bpm} en {time}. Solo cambian los compases que cantes.',
+    'cr.appended': 'Se añadieron {n} compases desde el {bar}. Deshacer lo revierte.', 'cr.replaced': 'Se reemplazaron {n} compases desde el {bar}. Deshacer lo revierte.',
+    'cr.listeningMusic': 'Escuchando la música… Pulsa Detener cuando haya sonado la parte que quieres. El tempo y el compás se detectan de la música.',
+    'hr.done': 'Escrita como {what}: {n} notas a ♩ = {bpm}, {time}. Revísala y corrígela con Editar.',
+    'rc.title': 'Mis grabaciones', 'rc.hint': 'Todas las grabaciones se guardan en este dispositivo. Escúchalas, conviértelas otra vez en partitura (nueva o la abierta) o guárdalas en Archivos.',
+    'rc.empty': 'Aún no hay grabaciones.', 'rc.play': '▶ Escuchar', 'rc.score': 'Partitura', 'rc.save': 'Guardar', 'rc.delete': 'Borrar', 'rc.confirmDelete': '¿Borrar "{name}"?',
+    'rc.nameVoice': 'Canto', 'rc.nameMusic': 'Música',
+  });
+
+  /* ---------- 악보 보면서 불러서 고치기 ---------- */
+  Object.assign(en, { 'dock.sing': 'Sing', 'sf.from': 'Bar', 'sf.pick': 'Tap a bar to start (tap a later bar for the end): {from} → {to}', 'sf.end': 'stop', 'sf.toHint': 'Last bar (empty = until you stop)',
+    'sf.record': '● Record', 'sf.stop': '■ Stop', 'sf.singing': 'Singing bar {bar}… your notes are written in as you sing.', 'sf.final': 'Listening again more carefully… {p}%', 'sf.barN': 'bar {n}' });
+  Object.assign(ko, { 'dock.sing': '불러서 고치기', 'sf.from': '마디', 'sf.pick': '악보에서 시작 마디를 누르세요 (뒤 마디를 한 번 더 누르면 끝): {from} → {to}', 'sf.end': '멈출 때까지', 'sf.toHint': '끝 마디 (비우면 멈출 때까지)',
+    'sf.record': '● 녹음', 'sf.stop': '■ 멈춤', 'sf.singing': '{bar}마디를 부르는 중… 부르는 음이 바로 악보에 들어가요.', 'sf.final': '더 정확하게 다시 듣는 중… {p}%', 'sf.barN': '{n}마디' });
+  Object.assign(zh, { 'dock.sing': '唱着改', 'sf.from': '小节', 'sf.pick': '点开始的小节（再点后面的小节为结束）：{from} → {to}', 'sf.end': '直到停止', 'sf.toHint': '结束小节（空 = 直到停止）',
+    'sf.record': '● 录音', 'sf.stop': '■ 停止', 'sf.singing': '正在唱第 {bar} 小节… 唱的音会立即写进乐谱。', 'sf.final': '正在更仔细地重听… {p}%', 'sf.barN': '第{n}小节' });
+  Object.assign(ja, { 'dock.sing': '歌って直す', 'sf.from': '小節', 'sf.pick': '始める小節を押してください（後ろの小節をもう一度で終わり）：{from} → {to}', 'sf.end': '止めるまで', 'sf.toHint': '終わりの小節（空 = 止めるまで）',
+    'sf.record': '● 録音', 'sf.stop': '■ 停止', 'sf.singing': '{bar}小節を歌っています… 歌った音がすぐ楽譜に入ります。', 'sf.final': 'もっと正確に聞き直しています… {p}%', 'sf.barN': '{n}小節' });
+  Object.assign(es, { 'dock.sing': 'Cantar', 'sf.from': 'Compás', 'sf.pick': 'Toca el compás de inicio (otro posterior para el final): {from} → {to}', 'sf.end': 'hasta que pares', 'sf.toHint': 'Último compás (vacío = hasta que pares)',
+    'sf.record': '● Grabar', 'sf.stop': '■ Detener', 'sf.singing': 'Cantando el compás {bar}… tus notas se escriben mientras cantas.', 'sf.final': 'Escuchando otra vez con más cuidado… {p}%', 'sf.barN': 'compás {n}' });
 
   const DICT = { en, ko, zh, ja, es };
   const LANGS = [['en', 'English'], ['ko', '한국어'], ['zh', '中文'], ['ja', '日本語'], ['es', 'Español']];

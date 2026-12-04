@@ -209,7 +209,44 @@
   const NOTE_VALUES = [[16, 'whole', 0], [12, 'half', 1], [8, 'half', 0], [6, 'quarter', 1], [4, 'quarter', 0], [3, 'eighth', 1], [2, 'eighth', 0], [1, '16th', 0]];
 
   // 마디 안 위치 p에서 길이 len을 실제 음표 길이들로 나눈다 (박 경계에 맞춰 읽기 쉽게).
-  function splitDuration(p, len, compound) {
+  // measureLen·beatType를 주면 박자 규칙(음악 이론)을 지킨다:
+  //  · 박 안에서 16분음표 자리에 시작한 음은 다음 박을 넘지 않는다 (붙임줄로 나눈다)
+  //  · 8분음표 엇박에 시작한 음은 4/4·2/4·2/2에서 마디 가운데(셋째 박)를 넘지 않는다
+  //    예) 4/4: 점4분 + 4분(엇박) → 점4분 + 8분~8분(붙임줄)
+  //  · 6/8 같은 겹박자에서 박(점4분) 위가 아닌 데서 시작한 음은 다음 박을 넘지 않는다
+  //  · 박 위에서 시작한 음은 그대로 길게 (4분-2분-4분처럼 흔히 쓰는 모양은 허용)
+  function splitDuration(p, len, compound, measureLen, beatType) {
+    if (!measureLen) return splitLegacy(p, len, compound);
+    const beat = compound ? 6 : Math.max(2, 16 / (beatType || 4));
+    const beats = Math.round(measureLen / beat);
+    const half = !compound && beats % 2 === 0 && beats >= 2 ? measureLen / 2 : 0;
+    const ALIGN = { 16: 16, 12: beat, 8: beat, 6: 2, 4: 2, 3: 1, 2: 1, 1: 1 };
+    const out = [];
+    let guard = 0;
+    while (len > 0 && guard++ < 64) {
+      let limit = p + len;
+      if (p % beat !== 0) {
+        const nextBeat = (Math.floor(p / beat) + 1) * beat;
+        if (compound || p % 2 !== 0) limit = Math.min(limit, nextBeat);
+        else if (half) limit = Math.min(limit, (Math.floor(p / half) + 1) * half);
+      }
+      let pick = NOTE_VALUES[NOTE_VALUES.length - 1];
+      for (const v of NOTE_VALUES) {
+        const [units] = v;
+        if (units > limit - p) continue;
+        if (compound && (units === 16 || units === 8)) continue;
+        if (units === 16 && (p !== 0 || measureLen < 16)) continue;
+        if (p % (compound && (units === 12 || units === 6) ? 6 : ALIGN[units]) !== 0) continue;
+        pick = v;
+        break;
+      }
+      out.push(pick);
+      p += pick[0];
+      len -= pick[0];
+    }
+    return out;
+  }
+  function splitLegacy(p, len, compound) {
     const out = [];
     while (len > 0) {
       let pick = NOTE_VALUES[NOTE_VALUES.length - 1];
@@ -338,7 +375,7 @@
               pos += len;
               return;
             }
-            splitDuration(pos, len, compound).forEach(([units, type, dots]) => {
+            splitDuration(pos, len, compound, measureLen, beatType).forEach(([units, type, dots]) => {
               x += '<note><rest/><duration>' + units + '</duration>' + voiceTag + '<type>' + type + '</type>' + (dots ? '<dot/>' : '') + staffTag + '</note>';
               pos += units;
             });
@@ -353,7 +390,7 @@
             }
           };
           const emitNote = (ev, len, tiedIn, tiedOut, first) => {
-            const segs = splitDuration(pos, len, compound);
+            const segs = splitDuration(pos, len, compound, measureLen, beatType);
             segs.forEach(([units, type, dots], si) => {
               const stop = tiedIn || si > 0 || (first && si === 0 && !!ev.tieFromPrev);
               const start = tiedOut || si < segs.length - 1 || (!tiedOut && si === segs.length - 1 && !!ev.tieToNext);

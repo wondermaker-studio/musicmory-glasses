@@ -6,6 +6,10 @@
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
   const inArtifact = !!(window.claude && window.claude.use);
+  // 휴대폰 앱(Capacitor)으로 실행 중인지
+  const cap = window.Capacitor;
+  const inApp = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  const appPlugin = (name) => (inApp ? (cap.registerPlugin ? cap.registerPlugin(name) : cap.Plugins && cap.Plugins[name]) : null);
   const mod = (n, m) => ((n % m) + m) % m;
 
   const SKINS = [
@@ -18,7 +22,7 @@
   /* ---------- 기기별 설정 (이 브라우저에만 저장) ---------- */
   const prefs = {
     noteVol: 0.9, clickVol: 0.7, chordVol: 0.6, bassVol: 0.75, drumVol: 0.6, accChords: false, accBass: false, accDrums: false,
-    follow: true, clickSound: 'click', zoom: window.innerWidth < 600 ? 0.7 : 1, myName: '', voices: [], voice: 'soprano', autoFit: false,
+    follow: true, clickSound: 'click', pianoStyle: 'auto', sing: false, zoom: window.innerWidth < 600 ? 0.7 : 1, myName: '', voices: [], voice: 'soprano', autoFit: false,
   };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem('sf-prefs') || '{}')); } catch (e) { /* 기본값 사용 */ }
   const savePrefs = () => { try { localStorage.setItem('sf-prefs', JSON.stringify(prefs)); } catch (e) { /* 무시 */ } };
@@ -63,6 +67,7 @@
     { chords: prefs.accChords, bass: prefs.accBass, drums: prefs.accDrums },
   );
   applyMix();
+  player.sing = !!prefs.sing;
   player.clickSound = prefs.clickSound;
 
   /* ---------- 알림 ---------- */
@@ -176,13 +181,14 @@
         let display = state.currentXml;
         if (state.view !== 'lead') {
           try {
-            display = state.view === 'piano' ? arrange.withPiano(display) : arrange.withTab(display);
+            display = state.view === 'piano' ? arrange.withPiano(display, prefs.pianoStyle, state.bpm) : arrange.withTab(display);
           } catch (e) {
             toast(errText(e, 'toast.openFail'), 4500);
             state.view = 'lead';
           }
         }
         $('view-mode').value = state.view;
+        $('piano-style').hidden = state.view !== 'piano';
         $('view-mode').querySelector('option[value="piano"]').disabled = (state.info.parts || []).includes('Piano');
         state.displayXml = display;
         // 파트가 하나면 파트 이름을 적지 않는다 (피아노+멜로디처럼 여럿일 때만 적는다)
@@ -192,7 +198,8 @@
       $('marks').textContent = '';
       osmd.zoom = prefs.zoom;
       osmd.render();
-      tl = audio.buildTimeline(osmd, $('paper'), state.currentXml, state.info.partCount || 1);
+      // 피아노 반주 보기에서는 반주 악보도 함께 소리 낸다
+      tl = audio.buildTimeline(osmd, $('paper'), state.currentXml, state.view === 'piano' ? 0 : state.info.partCount || 1);
       player.load(tl);
       player.setSpeed(state.bpm / tl.baseBpm);
       player.pos = Math.min(pos, Math.max(0, tl.steps.length - 1));
@@ -211,6 +218,7 @@
       ink.layout(anchors, prefs.zoom);
       buildNoteMap();
       showSel();
+      if (sf.open) sfMark();
       if (wasPlaying) player.play();
     } catch (e) {
       console.error(e);
@@ -304,6 +312,53 @@
     if (opts.generated) state.generated = true;
     await draw(true);
     scheduleSync(true);
+  }
+
+  // 제목 바꾸기: 제목을 누르면 그 자리에서 고친다. 악보 파일(MusicXML) 안의 제목도 같이 바꾼다.
+  function renameScore() {
+    const h = $('score-title');
+    if (h.hidden) return;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = 'title-input';
+    input.maxLength = 80;
+    input.value = state.title || '';
+    input.placeholder = t('untitled');
+    input.setAttribute('aria-label', t('title.rename'));
+    h.hidden = true;
+    h.after(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (save) => {
+      if (done) return;
+      done = true;
+      const v = input.value.trim().slice(0, 80);
+      input.remove();
+      h.hidden = false;
+      if (!save || !v || v === state.title) return;
+      state.title = v;
+      try {
+        const doc = core.parseXml(state.xml);
+        let work = doc.querySelector('work');
+        if (!work) { work = doc.createElement('work'); doc.documentElement.insertBefore(work, doc.documentElement.firstElementChild); }
+        let wt = work.querySelector('work-title');
+        if (!wt) { wt = doc.createElement('work-title'); work.appendChild(wt); }
+        wt.textContent = v;
+        const mt = doc.querySelector('movement-title');
+        if (mt) mt.textContent = v;
+        state.xml = core.serialize(doc);
+        state.info = core.getXmlInfo(state.xml);
+      } catch (e) { /* 제목만 바꾼다 */ }
+      state.sample = false;
+      updateHead();
+      scheduleSync(true);
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
   }
 
   // 새로 만든 악보(파일, 노래, 스캔)를 열고 보관함에 넣는다.
@@ -500,7 +555,8 @@
         $('ly-text').value = tools.getLyrics(state.xml);
         $('panel-voice').hidden = true;
         $('panel-lyrics').hidden = false;
-        $('ly-text').focus();
+        $('ly-text').focus({ preventScroll: true });
+        centerOn($('panel-lyrics'));
       } else if (name === 'voice') {
         $('vo-result').textContent = '';
         renderVoices();
@@ -776,7 +832,7 @@
       } else if (state.view === 'piano') {
         const at = { mi: e.mi, off: e.off, staff: e.staff, voice: e.voice };
         state.view = 'lead';
-        await applyXml(arrange.withPiano(state.xml));
+        await applyXml(arrange.withPiano(state.xml, prefs.pianoStyle, state.bpm));
         toast(t('ed.baked'), 4500);
         e = noteMap.find((x) => x.part === own && x.staff === at.staff && x.mi === at.mi && Math.abs(x.off - at.off) < 1e-3) || null;
         if (!e) return;
@@ -1087,55 +1143,252 @@
   /* ---------- 만들기: 노래 → 악보, 스캔 ---------- */
   const recorder = new listen.Recorder();
   let recBpm = 90, recClock = null, recTimer = 0;
+  const clickOut = new audio.ElementOut(); // 아이폰: 메트로놈을 미리 만든 소리 파일로 튼다
   const status = (id, key, vars) => { const el = $(id); el.hidden = !key; el.textContent = key ? t(key, vars) : ''; el.dataset.key = key || ''; };
+  const recNow = () => (performance.now() - recorder.startedAt) / 1000; // 녹음 시작부터 지난 시간(초)
 
   // 녹음 메트로놈: 6/8·9/8·12/8은 8분음표마다 (6/8이면 한 마디 6번)
-  function recMeter() {
-    const [beats, beatType] = $('rec-time').value.split('/').map(Number);
+  function recMeter(bpm, beats, beatType) {
+    if (!beats) [beats, beatType] = $('rec-time').value.split('/').map(Number);
     const compound = beatType === 8 && beats % 3 === 0 && beats > 3;
     const unitQ = compound ? 0.5 : 4 / beatType;
-    return { beats, beatType, compound, beatSec: (unitQ * 60) / recBpm, perBar: Math.round((beats * 4) / beatType / unitQ) };
+    return { beats, beatType, compound, beatSec: (unitQ * 60) / (bpm || recBpm), perBar: Math.round((beats * 4) / beatType / unitQ) };
   }
+  const clickLevel = (meter, k) => (k === 0 ? 2 : meter.compound && k % 3 === 0 ? 1 : 0);
 
   function clickAt(ctx, when, level) {
     audio.playClick(ctx, ctx.destination, when, level, prefs.clickSound, 1.4 * Math.max(0.15, prefs.clickVol));
   }
 
+  /* 녹음한 것을 어디에 넣을지: 새 악보 / 열린 악보 끝에 잇기 / 열린 악보의 몇째 마디부터 바꾸기 */
+  function recTarget() {
+    const mode = $('rec-target').value;
+    if (mode === 'new' || !state.xml) return { mode: 'new' };
+    const from = Math.max(1, parseInt($('rec-from').value, 10) || 1);
+    let info;
+    try { info = tools.meterAt(state.xml, mode === 'append' ? Math.max(1, tools.meterAt(state.xml, 1).lastNoteBar) : from); } catch (e) { return { mode: 'new' }; }
+    return { mode, from, beats: info.beats, beatType: info.beatType, bars: info.bars };
+  }
+  // 고르는 칸을 바꾸면: 열린 악보의 빠르기·박자를 따른다
+  function syncRecTarget() {
+    const mode = $('rec-target').value;
+    const has = !!state.xml;
+    $('rec-from-wrap').hidden = mode !== 'replace';
+    const note = $('rec-target-note');
+    if (mode === 'new') { note.hidden = true; return; }
+    note.hidden = false;
+    if (!has) { note.textContent = t('cr.noOpen'); return; }
+    const tg = recTarget();
+    if (tg.mode === 'new') return;
+    $('rec-from').max = String(Math.max(1, tg.bars));
+    const time = tg.beats + '/' + tg.beatType;
+    if (![...$('rec-time').options].some((o) => o.value === time)) $('rec-time').add(new Option(time, time));
+    $('rec-time').value = time;
+    setRecBpm(state.bpm || recBpm);
+    note.textContent = t(mode === 'append' ? 'cr.appendNote' : 'cr.replaceNote', { title: state.title || t('untitled'), bar: tg.from, time, bpm: recBpm });
+  }
+  function setRecBpm(v) { recBpm = Math.max(40, Math.min(200, Math.round(v))); $('rec-bpm').textContent = '♩ ' + recBpm; }
+
   async function toggleRecord() {
     if (recorder.active) return finishRecording();
     player.pause();
+    const music = $('rec-kind').value === 'music';
+    if (!music && audio.useElement()) clickOut.prime(); // 누른 순간에 소리 통로를 열어 둔다 (아이폰)
     try {
-      await recorder.start();
+      await recorder.start({ music });
     } catch (e) {
       status('sing-status', inArtifact ? 'cr.noMicPreview' : 'cr.noMic');
       return;
     }
-    const ctx = audio.audioCtx();
     const meter = recMeter();
-    const started = ctx.currentTime;
-    recClock = { started, first: started + 0.3, meter, next: 0 };
+    const target = recTarget();
+    recClock = { meter, music, target, first: 0, next: 0, mode: 'none' };
     $('rec-toggle').textContent = t('cr.stop');
+    if (music) { // 주변 음악: 메트로놈 없이 바로 듣는다 (빠르기와 박자는 끝난 뒤 음악에서 찾는다)
+      status('sing-status', 'cr.listeningMusic');
+      startLive(meter, 0);
+      return;
+    }
     status('sing-status', 'cr.counting');
+    recClock.first = await startClicks(meter);
+    startLive(meter, recClock.first + meter.perBar * meter.beatSec);
+  }
+  // 메트로놈을 켠다. 첫 클릭의 녹음 시각(초)을 돌려준다.
+  // 아이폰: 마디 몇 개 분량의 클릭을 소리 파일로 만들어 되풀이해 튼다 / 다른 곳: 소리 엔진으로 박마다 친다
+  // cue: [{ t, midi, dur }] 첫 클릭부터의 초. 예비박 동안 앞 마디(또는 으뜸음)를 함께 들려준다.
+  // bars: 아이폰에서 소리 파일 하나로 만들 마디 수 (예비박 포함). 그 뒤로는 클릭만 되풀이한다.
+  async function startClicks(meter, cue, bars) {
+    const vol = 1.4 * Math.max(0.15, prefs.clickVol);
+    if (audio.useElement() && cue && cue.length) {
+      const barSec = meter.perBar * meter.beatSec;
+      const n = Math.max(2, bars || 24);
+      try {
+        const buf = await audio.renderSound(n * barSec + 0.1, 22050, (ctx, dest) => {
+          for (let k = 0; k < n * meter.perBar; k++) audio.playClick(ctx, dest, 0.005 + k * meter.beatSec, clickLevel(meter, k % meter.perBar), prefs.clickSound, vol);
+          cue.forEach((c) => audio.cueTone(ctx, dest, c.midi, 0.005 + c.t, c.dur, 0.32));
+        });
+        clickOut.el.onended = null;
+        await clickOut.play(buf, false);
+        const first = recNow() + 0.005;
+        // 긴 녹음: 다 틀고 나면 클릭만 이어서 되풀이
+        clickOut.el.onended = async () => {
+          clickOut.el.onended = null;
+          if (!recorder.active) return;
+          try {
+            const loop = await audio.renderSound(4 * barSec, 22050, (ctx, dest) => {
+              for (let k = 0; k < 4 * meter.perBar; k++) audio.playClick(ctx, dest, 0.005 + k * meter.beatSec, clickLevel(meter, k % meter.perBar), prefs.clickSound, vol);
+            });
+            if (recorder.active) await clickOut.play(loop, true);
+          } catch (e) { /* 클릭 없이 계속 */ }
+        };
+        return first;
+      } catch (e) { console.warn('cue track failed', e); }
+    }
+    if (audio.useElement()) {
+      const barSec = meter.perBar * meter.beatSec;
+      const bars = Math.max(1, Math.ceil(8 / barSec));
+      try {
+        const buf = await audio.renderSound(bars * barSec, 32000, (ctx, dest) => {
+          for (let k = 0; k < bars * meter.perBar; k++) audio.playClick(ctx, dest, 0.005 + k * meter.beatSec, clickLevel(meter, k % meter.perBar), prefs.clickSound, vol);
+        });
+        await clickOut.play(buf, true);
+        return recNow() + 0.005;
+      } catch (e) { console.warn('click track failed', e); return recNow() + 0.3; }
+    }
+    const ctx = await audio.readyCtx();
+    const ctxFirst = ctx.currentTime + 0.3;
+    const first = recNow() + 0.3;
+    if (cue) cue.forEach((c) => audio.cueTone(ctx, ctx.destination, c.midi, ctxFirst + c.t, c.dur, 0.32));
+    let next = 0;
+    clearInterval(recTimer);
     recTimer = setInterval(() => {
-      const c = recClock;
-      while (c.first + c.next * meter.beatSec < ctx.currentTime + 0.3) {
-        const k = c.next % meter.perBar;
-        clickAt(ctx, Math.max(ctx.currentTime, c.first + c.next * meter.beatSec), k === 0 ? 2 : meter.compound && k % 3 === 0 ? 1 : 0);
-        c.next++;
+      while (ctxFirst + next * meter.beatSec < ctx.currentTime + 0.3) {
+        clickAt(ctx, Math.max(ctx.currentTime, ctxFirst + next * meter.beatSec), clickLevel(meter, next % meter.perBar));
+        next++;
       }
-      if (ctx.currentTime > c.first + meter.perBar * meter.beatSec && $('sing-status').dataset.key === 'cr.counting') status('sing-status', 'cr.recording');
     }, 50);
+    return first;
+  }
+  function stopClicks() {
+    clearInterval(recTimer);
+    recTimer = 0;
+    if (clickOut.el) clickOut.el.onended = null;
+    clickOut.pause();
+  }
+  // 다른 화면으로 가면 녹음을 멈춘다 (악보로 만들지 않음)
+  function abortRecording() {
+    if (!recorder.active) return;
+    stopClicks();
+    stopLive(false);
+    recorder.stop();
+    $('rec-toggle').textContent = t('cr.record');
+    status('sing-status', '');
+  }
+
+  /* 실시간 악보: 부르는 동안 들린 음을 박자 칸에 맞춰 바로 그린다 (끝나면 더 정확하게 다시 듣고 악보를 연다)
+   * downbeat: 첫 마디 첫 박의 녹음 시각(초). 주변 음악이면 0 (예비박 없음) */
+  let live = null, liveOsmd = null;
+  function startLive(meter, downbeat) {
+    if (!recorder.analyser) return;
+    const music = recClock && recClock.music;
+    const grid = parseInt($('rec-grid').value, 10) || 2;
+    const buf = new Float32Array(recorder.analyser.fftSize);
+    const sr = recorder.ctx.sampleRate;
+    const L = new listen.Live(recBpm, Math.max(1, grid));
+    if (state.xml && recTarget().mode !== 'new') L.setKey(scoreKey());
+    live = { L, timer: 0, drawn: '', drawing: false, lastDraw: 0, meter };
+    $('live').hidden = false;
+    $('live-note').textContent = '–';
+    $('live-sheet').textContent = '';
+    if (!liveOsmd) {
+      liveOsmd = new opensheetmusicdisplay.OpenSheetMusicDisplay($('live-sheet'), {
+        autoResize: false, backend: 'svg', drawTitle: false, drawSubtitle: false, drawComposer: false, drawLyricist: false,
+        drawPartNames: false, drawMeasureNumbers: true, drawMetronomeMarks: false, autoBeam: true,
+      });
+    }
+    const latency = audio.IOS ? 0.12 : 0.07; // 마이크로 들어온 소리가 분석될 때까지 걸리는 대략의 시간
+    const gate = music ? 0.002 : 0.006; // 멀리서 나는 음악은 소리가 작다
+    live.timer = setInterval(() => {
+      if (!recorder.active || !recorder.analyser) return;
+      recorder.analyser.getFloatTimeDomainData(buf);
+      let rms = 0;
+      for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+      rms = Math.sqrt(rms / buf.length);
+      const hit = audio.detectPitch(buf, sr, gate);
+      const midi = hit && hit.freq > 60 && hit.freq < 1600 ? 69 + 12 * Math.log2(hit.freq / 440) : null;
+      const tNow = recNow() - downbeat - latency;
+      $('live-note').textContent = midi === null ? '–' : noteLabel(Math.round(midi));
+      if (tNow < 0) {
+        $('live-bar').textContent = t('cr.counting');
+        return;
+      }
+      if ($('sing-status').dataset.key === 'cr.counting') status('sing-status', 'cr.recording');
+      const barLen = (meter.beats * 16) / meter.beatType;
+      live.L.push(tNow, midi, music ? rms * 3 : rms);
+      const units = live.L.current * live.L.slotUnits;
+      $('live-bar').textContent = t('live.bar', { n: Math.floor(units / barLen) + 1 });
+      drawLive(barLen);
+    }, 25);
+  }
+  async function drawLive(barLen) {
+    if (!live || live.drawing || performance.now() - live.lastDraw < 350) return;
+    const all = live.L.events(live.L.current); // 지금 칸은 아직 채우는 중이라 빼고 그린다
+    const curBar = Math.floor((live.L.current * live.L.slotUnits) / barLen);
+    const from = Math.max(0, curBar - 3); // 마지막 네 마디만
+    const events = all.filter((e) => e.start + e.dur > from * barLen).map((e) => {
+      const st = Math.max(e.start, from * barLen);
+      return { start: st - from * barLen, dur: e.start + e.dur - st, pitches: e.pitches };
+    });
+    const key = from + '|' + curBar + '|' + events.map((e) => e.start + ':' + e.dur + ':' + e.pitches[0]).join(',');
+    if (key === live.drawn) return;
+    live.drawing = true;
+    live.lastDraw = performance.now();
+    try {
+      const avg = events.length ? events.reduce((a, e) => a + e.pitches[0], 0) / events.length : 67;
+      const model = { title: '', tempo: recBpm, fifths: 0, beats: live.meter.beats, beatType: live.meter.beatType, bars: curBar - from + 1, parts: [{ name: '', clef: avg < 54 ? 'F' : 'G', events }] };
+      let xml = core.modelToMusicXml(model);
+      if (from > 0) xml = xml.replace(/<measure number="(\d+)"/g, (m, n) => '<measure number="' + (parseInt(n, 10) + from) + '"');
+      await liveOsmd.load(xml);
+      if (!live) return;
+      liveOsmd.zoom = Math.min(prefs.zoom, 0.8);
+      liveOsmd.render();
+      live.drawn = key;
+    } catch (e) { /* 다음 번에 다시 그린다 */ }
+    if (live) live.drawing = false;
+  }
+  function stopLive(keep) {
+    if (!live) return;
+    clearInterval(live.timer);
+    live = null;
+    if (!keep) $('live').hidden = true;
   }
 
   async function finishRecording() {
-    clearInterval(recTimer);
+    stopClicks();
     const c = recClock;
+    const seconds = recorder.active ? recNow() : 0;
+    stopLive(true);
     $('rec-toggle').textContent = t('cr.record');
     const blob = await recorder.stop();
-    if (!blob) return;
-    // 예비박 한 마디가 끝난 자리가 악보의 첫 박
-    await singToScore(blob, { bpm: recBpm, beats: c.meter.beats, beatType: c.meter.beatType, offset: c.first - c.started + c.meter.perBar * c.meter.beatSec,
-      clickStart: c.first - c.started, clickSec: c.meter.beatSec });
+    if (!blob || !c) { $('live').hidden = true; return; }
+    const target = c.target;
+    let opts;
+    if (c.music) opts = { music: true };
+    else {
+      // 예비박 한 마디가 끝난 자리가 악보의 첫 박
+      opts = { bpm: recBpm, beats: c.meter.beats, beatType: c.meter.beatType, offset: c.first + c.meter.perBar * c.meter.beatSec,
+        clickStart: c.first, clickSec: c.meter.beatSec, grid: parseInt($('rec-grid').value, 10) || 2 };
+    }
+    // 녹음한 소리는 이 기기에 보관한다 (다시 악보로 만들거나 파일로 저장할 수 있게)
+    try {
+      const d = new Date();
+      const name = t(c.music ? 'rc.nameMusic' : 'rc.nameVoice') + ' ' + d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      await store.recordings.add({ name, blob, seconds, kind: c.music ? 'music' : 'voice', opts });
+      refreshRecs();
+    } catch (e) { console.warn('could not keep recording', e); }
+    if (c.music) await musicToScore(blob, target);
+    else await singToScore(blob, opts, target);
+    $('live').hidden = true;
   }
 
   // 클릭 시각 근처에서 시작하는 아주 짧은 음은 메트로놈 소리다. 그 어긋난 정도(중앙값)가 녹음 지연이다.
@@ -1149,49 +1402,115 @@
     return { notes: keep, delay };
   }
 
+  // 만든 악보를 둔다: 새 악보로 열거나, 열린 악보에 잇거나 그 자리를 바꾼다
+  async function deliverModel(model, target, extra) {
+    if (!target || target.mode === 'new' || !state.xml) {
+      let xml = core.modelToMusicXml(model);
+      if (extra && extra.harmonize) { try { xml = tools.harmonize(xml, 'triads'); } catch (e) { /* 코드 없이 */ } }
+      await openNew({ xml, title: model.title, generated: true });
+      return null;
+    }
+    // 화면은 조옮김한 악보를 보여 주므로, 그걸 보고 부른 음을 원래 조로 돌린다
+    const shift = state.transpose || 0;
+    if (shift) model.parts.forEach((p) => p.events.forEach((e) => { if (e.pitches) e.pitches = e.pitches.map((m) => m - shift); }));
+    const res = tools.spliceMeasures(state.xml, core.modelToMusicXml(model), target.from, target.mode);
+    await applyXml(res.xml, { generated: true });
+    showScore();
+    return res;
+  }
+
   // 노래 → 악보. opts가 있으면 메트로놈에 맞춰 녹음한 것 (박 자리를 안다).
   // AI 모델(여러 음·사람 목소리에 강함)로 듣고, 모델을 못 쓰면 단선율 음높이 추적으로 대신한다.
-  async function singToScore(file, opts) {
+  async function transcribeSung(file, opts, onP, key) {
+    const meter = opts && opts.beats ? opts : recMeter();
+    const title = (file.name || '').replace(/\.[^.]+$/, '') || undefined;
+    let res;
+    try {
+      await hear.loadModel();
+      const { pcm } = await hear.decode(file);
+      let notes = await hear.detectNotes(pcm, (p) => onP(Math.round(p * 90)));
+      const dbg = opts && opts.debug;
+      if (dbg) dbg.push(['detect', notes.map((n) => n.t.toFixed(2) + '+' + n.d.toFixed(2) + ':' + n.p).join(' ')]);
+      let offset = opts && opts.offset;
+      // 예비박 동안 들려준 안내음(앞 마디·으뜸음)이 녹음에 들어갔으면 버린다
+      if (offset !== undefined) notes = notes.filter((n) => n.t + n.d > offset - 0.05 || n.t > offset - 0.2);
+      if (opts && opts.clickStart !== undefined) { // 메트로놈 소리가 녹음에 섞였으면: 녹음 지연을 재고 클릭 소리는 지운다
+        const fixed = removeClicks(notes, opts.clickStart, opts.clickSec);
+        notes = fixed.notes;
+        offset += fixed.delay;
+      }
+      // 들은 음 다듬기: 부른 높이에 가장 가까운 음, 한 음 안의 음정 변화, 조성에 맞는 음
+      try {
+        notes = (await listen.refineNotes(notes.filter((n) => n.p >= 36 && n.p <= 88), pcm, 22050, (p) => onP(90 + Math.round(p * 10)), { key: key || (opts && opts.key) })).notes;
+      } catch (e) { console.warn('refine failed', e); }
+      if (dbg) dbg.push(['refined', notes.map((n) => n.t.toFixed(2) + '+' + n.d.toFixed(2) + ':' + n.p).join(' '), 'offset', offset]);
+      const grid = offset !== undefined ? { start: offset, spb: 60 / opts.bpm } : undefined;
+      res = hear.notesToModel(notes, { mode: 'melody', voice: true, out: hear.lastOutput, snap: opts && opts.grid, bpm: opts && opts.bpm, beats: opts ? meter.beats : 0, beatType: opts ? meter.beatType : 0, grid, title: title || 'My melody' });
+    } catch (e) {
+      if (e && e.message === 'err.noNotesHeard') throw new Error('err.noVoice');
+      console.warn('model path failed, using pitch tracker', e);
+      const { pcm, sampleRate } = await listen.decodeFile(file);
+      res = await listen.transcribe(pcm, sampleRate, Object.assign({ beats: meter.beats, beatType: meter.beatType, title }, opts || {}), (p) => onP(Math.round(p * 100)));
+    }
+    // 박자 칸에 맞추기 (기본: 8분음표). 메트로놈에 맞춰 부른 노래일 때만
+    if (opts && opts.grid) listen.quantizeModel(res.model, opts.grid);
+    res.model.composer = prefs.myName || ''; // 내가 부른 곡은 내 이름을 작곡가로
+    return res;
+  }
+  // 열린 악보의 조성(보이는 음 기준): 악보에 넣는 녹음은 이 조성에 맞춰 음을 고른다
+  function scoreKey() {
+    const k = keyNow();
+    return { tonic: (((k.fifths * 7) % 12) + 12 + (k.minor ? 9 : 0)) % 12, minor: k.minor };
+  }
+  async function singToScore(file, opts, target) {
+    const key = target && target.mode !== 'new' && state.xml ? scoreKey() : undefined;
     try {
       status('sing-status', 'cr.working', { p: 0 });
-      const meter = recMeter();
-      const title = (file.name || '').replace(/\.[^.]+$/, '') || undefined;
-      let res;
-      try {
-        await hear.loadModel();
-        const { pcm } = await hear.decode(file);
-        let notes = await hear.detectNotes(pcm, (p) => status('sing-status', 'cr.working', { p: Math.round(p * 100) }));
-        let offset = opts && opts.offset;
-        if (opts && opts.clickStart !== undefined) { // 메트로놈 소리가 녹음에 섞였으면: 녹음 지연을 재고 클릭 소리는 지운다
-          const fixed = removeClicks(notes, opts.clickStart, opts.clickSec);
-          notes = fixed.notes;
-          offset += fixed.delay;
-        }
-        const grid = offset !== undefined ? { start: offset, spb: 60 / opts.bpm } : undefined;
-        res = hear.notesToModel(notes, { mode: 'melody', voice: true, out: hear.lastOutput, bpm: opts && opts.bpm, beats: opts ? meter.beats : 0, beatType: opts ? meter.beatType : 0, grid, title: title || 'My melody' });
-      } catch (e) {
-        if (e && e.message === 'err.noNotesHeard') throw new Error('err.noVoice');
-        console.warn('model path failed, using pitch tracker', e);
-        const { pcm, sampleRate } = await listen.decodeFile(file);
-        res = await listen.transcribe(pcm, sampleRate, Object.assign({ beats: meter.beats, beatType: meter.beatType, title }, opts || {}),
-          (p) => status('sing-status', 'cr.working', { p: Math.round(p * 100) }));
-      }
-      res.model.composer = prefs.myName || ''; // 내가 부른 곡은 내 이름을 작곡가로
-      await openNew({ xml: core.modelToMusicXml(res.model), title: res.model.title, generated: true });
+      const res = await transcribeSung(file, opts, (p) => status('sing-status', 'cr.working', { p }), key);
+      const put = await deliverModel(res.model, target);
       status('sing-status', '');
-      toast(t('cr.done', { n: res.notes, bpm: res.bpm }), 5000);
+      toast(put ? t(target.mode === 'append' ? 'cr.appended' : 'cr.replaced', { n: put.bars, bar: put.from }) : t('cr.done', { n: res.notes, bpm: res.bpm }), 5000);
     } catch (e) {
       console.error(e);
       status('sing-status', e && /^err\./.test(e.message) ? e.message : 'toast.openFail');
     }
   }
 
+  // 주변에서 튼 음악을 녹음한 것 → 악보 (빠르기·박자를 음악에서 찾는다)
+  async function musicToScore(blob, target) {
+    try {
+      status('sing-status', 'hr.loading', { p: 0 });
+      const into = target && target.mode !== 'new' && state.xml;
+      const res = await hear.transcribe(blob, {
+        mode: into ? 'melody' : $('hear-mode').value,
+        bpm: into ? state.bpm : 0, beats: into ? target.beats : 0, beatType: into ? target.beatType : 0, title: t('rc.nameMusic'),
+      }, (st, p) => status('sing-status', st === 'model' ? 'hr.loading' : st === 'listen' ? 'hr.listening' : 'hr.writing', { p }));
+      const put = await deliverModel(res.model, into ? target : null, { harmonize: res.mode === 'melody' });
+      status('sing-status', '');
+      toast(put ? t(target.mode === 'append' ? 'cr.appended' : 'cr.replaced', { n: put.bars, bar: put.from })
+        : t('hr.done', { what: t('hr.' + res.mode), n: res.notes, bpm: res.bpm, time: res.beats + '/' + res.beatType }), 6000);
+    } catch (e) {
+      console.error(e);
+      status('sing-status', e && /^err\./.test(e.message) ? e.message : 'hr.fail');
+    }
+  }
+
   // 오디오 파일(피아노, 노래, 밴드 곡) → 악보. mode: 'auto' | 'lead' | 'piano' | 'melody'
+  // 듣는 동안 그 파일을 틀어 준다 (함께 들으면서 확인)
   let hearing = false;
   async function hearFile(file, mode) {
     if (hearing) return;
     hearing = true;
     location.hash = '#create';
+    const au = $('hear-audio');
+    try {
+      if (au.dataset.url) URL.revokeObjectURL(au.dataset.url);
+      au.dataset.url = URL.createObjectURL(file);
+      au.src = au.dataset.url;
+      au.hidden = false;
+      const p = au.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* 틀지 못해도 악보는 만든다 */ }
     try {
       const [beats, beatType] = $('hear-time').value === 'auto' ? [0, 0] : $('hear-time').value.split('/').map(Number); // 자동이면 박자를 직접 판단
       const bpm = parseInt($('hear-bpm').value, 10);
@@ -1199,17 +1518,343 @@
         mode: mode || $('hear-mode').value, bpm: bpm >= 40 && bpm <= 220 ? bpm : 0, beats, beatType,
         title: (file.name || '').replace(/\.[^.]+$/, '') || undefined,
       }, (st, p) => status('hear-status', st === 'model' ? 'hr.loading' : st === 'listen' ? 'hr.listening' : 'hr.writing', { p }));
-      let xml = core.modelToMusicXml(res.model);
-      if (res.mode === 'melody') { try { xml = tools.harmonize(xml, 'triads'); } catch (e) { /* 코드 없이 */ } }
-      await openNew({ xml, title: res.model.title, generated: true });
+      await deliverModel(res.model, null, { harmonize: res.mode === 'melody' });
       status('hear-status', '');
-      toast(t('hr.done', { what: t('hr.' + res.mode), n: res.notes, bpm: res.bpm }) + (res.clipped ? ' ' + t('hr.clipped') : ''), 6000);
+      toast(t('hr.done', { what: t('hr.' + res.mode), n: res.notes, bpm: res.bpm, time: res.beats + '/' + res.beatType }) + (res.clipped ? ' ' + t('hr.clipped') : ''), 6000);
     } catch (e) {
       console.error(e);
       status('hear-status', e && /^err\./.test(e.message) ? e.message : 'hr.fail');
     } finally {
       hearing = false;
     }
+  }
+
+  /* ---------- 내 녹음 목록: 듣기, 다시 악보로, 파일로 저장, 지우기 ---------- */
+  const fmtSec = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  async function refreshRecs() {
+    const ul = $('recs-list');
+    let list = [];
+    try { list = await store.recordings.list(); } catch (e) { /* 저장소를 못 쓰면 빈 목록 */ }
+    ul.textContent = '';
+    $('recs-empty').hidden = list.length > 0;
+    list.forEach((r) => {
+      const li = document.createElement('li');
+      const nm = document.createElement('div');
+      nm.className = 'rn';
+      const b = document.createElement('b');
+      b.textContent = r.name;
+      const sm = document.createElement('small');
+      sm.textContent = fmtSec(r.seconds || 0) + ' · ' + Math.max(1, Math.round(r.size / 1024)) + ' KB';
+      nm.append(b, sm);
+      li.appendChild(nm);
+      const btn = (key, fn, cls) => {
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'btn' + (cls ? ' ' + cls : '');
+        x.textContent = t(key);
+        x.addEventListener('click', fn);
+        li.appendChild(x);
+      };
+      btn('rc.play', () => playRec(r.id));
+      btn('rc.score', () => rescoreRec(r.id), 'primary');
+      btn('rc.save', () => saveRec(r.id));
+      btn('rc.delete', async () => {
+        if (!confirm(t('rc.confirmDelete', { name: r.name }))) return;
+        await store.recordings.remove(r.id);
+        refreshRecs();
+      });
+      ul.appendChild(li);
+    });
+  }
+  async function recFile(id) {
+    const r = await store.recordings.get(id);
+    if (!r) return null;
+    const ext = /mp4|m4a|aac/.test(r.type) ? 'm4a' : /ogg/.test(r.type) ? 'ogg' : /wav/.test(r.type) ? 'wav' : 'webm';
+    const safe = r.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'recording';
+    return { r, file: new File([r.blob], safe + '.' + ext, { type: r.type }) };
+  }
+  async function playRec(id) {
+    const x = await recFile(id);
+    if (!x) return;
+    const au = $('recs-audio');
+    if (au.dataset.url) URL.revokeObjectURL(au.dataset.url);
+    au.dataset.url = URL.createObjectURL(x.file);
+    au.src = au.dataset.url;
+    au.hidden = false;
+    const p = au.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+  // 다시 악보로: 지금 고른 '넣을 곳'(새 악보 / 잇기 / 바꾸기)을 따른다
+  async function rescoreRec(id) {
+    const x = await recFile(id);
+    if (!x) return;
+    const target = recTarget();
+    if (x.r.kind === 'music') return musicToScore(x.file, target);
+    return singToScore(x.file, x.r.opts || undefined, target);
+  }
+  // 파일로 저장: 공유 시트(파일 앱에 저장, 메일, 에어드롭 …)를 쓰고, 안 되면 내려받기
+  async function saveRec(id) {
+    const x = await recFile(id);
+    if (!x) return;
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [x.file] })) { await navigator.share({ files: [x.file], title: x.r.name }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(x.file);
+    a.download = x.file.name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+
+  /* ---------- 악보 보면서 불러서 고치기 ----------
+   * 🎤를 누르고 악보에서 시작 마디(와 끝 마디)를 누른 뒤 녹음 → 부르는 음이 그 자리에 바로 써진다.
+   * 멈추면 녹음을 더 정확하게 다시 듣고 그 마디들을 확정한다 (되돌리기 한 번으로 원래대로). */
+  const sf = { open: false, from: 1, to: 0, rec: null };
+  // 마디마다 화면 위 상자 (줄이 바뀌어도 마디는 한 줄 안에 있다)
+  function barBoxes() {
+    const out = new Map();
+    try {
+      const svg = $('sheet').querySelector('svg');
+      if (!svg || !osmd.GraphicSheet) return out;
+      const pr = $('paper').getBoundingClientRect(), sr = svg.getBoundingClientRect();
+      const ox = sr.left - pr.left, oy = sr.top - pr.top, k = 10 * osmd.zoom;
+      const own = state.info && state.info.partCount ? state.info.partCount : 1;
+      osmd.GraphicSheet.MeasureList.forEach((row, mi) => {
+        let box = null;
+        (row || []).slice(0, Math.max(1, own)).forEach((gm) => {
+          if (!gm || !gm.PositionAndShape) return;
+          const ps = gm.PositionAndShape, pos = ps.AbsolutePosition, size = ps.Size;
+          const x0 = ox + pos.x * k, y0 = oy + (pos.y + ps.BorderTop) * k, x1 = x0 + size.width * k, y1 = oy + (pos.y + ps.BorderBottom) * k;
+          box = box ? { x0: Math.min(box.x0, x0), y0: Math.min(box.y0, y0), x1: Math.max(box.x1, x1), y1: Math.max(box.y1, y1) } : { x0, y0, x1, y1 };
+        });
+        if (box) out.set(mi + 1, box);
+      });
+    } catch (e) { /* 표시만 못 한다 */ }
+    return out;
+  }
+  function barAt(clientX, clientY) {
+    const pr = $('paper').getBoundingClientRect(), x = clientX - pr.left, y = clientY - pr.top;
+    let best = 0, bestD = Infinity;
+    barBoxes().forEach((b, n) => {
+      const dx = x < b.x0 ? b.x0 - x : x > b.x1 ? x - b.x1 : 0;
+      const dy = y < b.y0 - 40 ? b.y0 - 40 - y : y > b.y1 + 40 ? y - b.y1 - 40 : 0;
+      const d = dx + dy * 3;
+      if (d < bestD) { bestD = d; best = n; }
+    });
+    return bestD < 60 ? best : 0;
+  }
+  // 고른 마디(들)를 칠한다. 녹음 중이면 지금 부르는 마디를 진하게
+  function sfMark() {
+    let layer = $('sf-marks');
+    if (!layer) { layer = document.createElement('div'); layer.id = 'sf-marks'; $('paper').insertBefore(layer, $('sheet')); }
+    layer.textContent = '';
+    if (!sf.open) return;
+    const boxes = barBoxes();
+    const last = sf.to || sf.from;
+    for (let n = sf.from; n <= last; n++) {
+      const b = boxes.get(n);
+      if (!b) continue;
+      const d = document.createElement('div');
+      d.className = 'sf-bar' + (sf.rec && sf.rec.bar === n ? ' now' : '') + (n === sf.from ? ' first' : '');
+      d.style.cssText = 'left:' + (b.x0 - 2) + 'px;top:' + (b.y0 - 10) + 'px;width:' + (b.x1 - b.x0 + 4) + 'px;height:' + (b.y1 - b.y0 + 20) + 'px';
+      layer.appendChild(d);
+    }
+    if (sf.rec && sf.rec.bar > last && boxes.get(sf.rec.bar)) { // 끝을 안 정했으면 지금 마디도 보인다
+      const b = boxes.get(sf.rec.bar), d = document.createElement('div');
+      d.className = 'sf-bar now';
+      d.style.cssText = 'left:' + (b.x0 - 2) + 'px;top:' + (b.y0 - 10) + 'px;width:' + (b.x1 - b.x0 + 4) + 'px;height:' + (b.y1 - b.y0 + 20) + 'px';
+      layer.appendChild(d);
+    }
+  }
+  function sfInfo() {
+    $('sf-from').value = String(sf.from);
+    $('sf-to').value = sf.to ? String(sf.to) : '';
+    $('sf-from').max = $('sf-to').max = String(tl ? tl.scoreMeasures : 1);
+    if (!sf.rec) $('sf-msg').textContent = t('sf.pick', { from: sf.from, to: sf.to ? sf.to : t('sf.end') });
+    sfMark();
+  }
+  function openSingFix(open) {
+    if (!open && sf.rec) sfStop(false);
+    sf.open = open && !!state.xml;
+    $('singfix').hidden = !sf.open;
+    document.body.classList.toggle('sf-open', sf.open);
+    $('btn-singfix').setAttribute('aria-pressed', String(sf.open));
+    if (sf.open) {
+      toggleMixer(false);
+      toggleSecPanel(false);
+      // 시작 마디: 고른 음표 → 재생 위치 → 1마디
+      let cur = 1;
+      if (state.sel) cur = state.sel.mi + 1;
+      else if (tl && tl.steps.length) cur = tl.measures[tl.steps[Math.min(player.pos, tl.steps.length - 1)].mIdx].n + 1;
+      sf.from = cur;
+      sf.to = 0;
+      $('singfix').style.bottom = $('transport').getBoundingClientRect().height + 'px';
+      $('sf-rec').textContent = t('sf.record');
+      $('sf-now').textContent = '';
+    }
+    sfInfo();
+    if (sf.open) root.style.setProperty('--sf-h', Math.round($('singfix').getBoundingClientRect().height) + 'px');
+  }
+  // 악보를 누르면: 처음엔 시작 마디, 그 뒤 마디를 누르면 끝 마디, 앞을 누르면 새로 시작
+  function sfPick(e) {
+    const n = barAt(e.clientX, e.clientY);
+    if (!n) return;
+    if (sf.to || n <= sf.from || !sf.picked) { sf.from = n; sf.to = 0; sf.picked = true; }
+    else { sf.to = n; sf.picked = false; }
+    sfInfo();
+  }
+
+  // 예비박 한 마디 동안 들려줄 소리: 앞 마디의 멜로디. 첫 마디(또는 앞 마디가 비었으면)는 으뜸음을 두 박 동안.
+  // 화면에 보이는 높이(조옮김 반영) 그대로 들려준다.
+  function countInCue(from, meter, bpm) {
+    const spq = 60 / bpm, barQ = (meter.beats * 4) / meter.beatType, cue = [];
+    const melodyOf = (n) => {
+      const out = [];
+      if (!tl) return out;
+      tl.steps.forEach((s) => {
+        const m = tl.measures[s.mIdx];
+        if (m.n !== n - 1) return;
+        let top = null;
+        s.notes.forEach((x) => { if (x.part === 0 && (!top || x.midi > top.midi)) top = x; });
+        if (top) out.push({ q: s.q - m.q, midi: top.midi, len: top.len });
+      });
+      return out;
+    };
+    if (from > 1) {
+      melodyOf(from - 1).forEach((x) => { if (x.q < barQ - 1e-6) cue.push({ t: x.q * spq, midi: x.midi, dur: Math.min(x.len, barQ - x.q) * spq * 0.95 }); });
+    }
+    if (!cue.length) {
+      const key = keyNow();
+      const tonicPc = ((key.fifths * 7) % 12 + 12 + (key.minor ? 9 : 0)) % 12;
+      const near = melodyOf(from)[0] || melodyOf(from + 1)[0];
+      const ref = near ? near.midi : 64;
+      let midi = ref - ((((ref - tonicPc) % 12) + 12) % 12); // ref 아래 가장 가까운 으뜸음
+      if (ref - midi > 6) midi += 12;
+      const twoBeats = meter.compound ? barQ / 2 : Math.min(barQ, 2 * (4 / meter.beatType));
+      cue.push({ t: 0, midi, dur: twoBeats * spq * 0.95 });
+    }
+    return cue;
+  }
+
+  async function sfRecord() {
+    if (sf.rec) return sfStop(true);
+    player.pause();
+    if (audio.useElement()) clickOut.prime();
+    const orig = state.xml;
+    const m = tools.meterAt(orig, sf.from);
+    const bpm = state.bpm || 100;
+    const meter = recMeter(bpm, m.beats, m.beatType);
+    try { await recorder.start({ music: false }); } catch (e) { toast(t(inArtifact ? 'cr.noMicPreview' : 'cr.noMic'), 5000); return; }
+    const grid = parseInt($('rec-grid').value, 10) || 2;
+    sf.rec = { orig, meter, bpm, grid, bar: sf.from, L: new listen.Live(bpm, grid), drawn: '', drawing: false, lastDraw: 0, liveXml: null, timer: 0, first: 0 };
+    sf.rec.L.setKey(scoreKey());
+    $('sf-rec').textContent = t('sf.stop');
+    $('sf-msg').textContent = t('cr.counting');
+    $('btn-singfix').classList.add('rec');
+    sfMark();
+    sf.rec.first = await startClicks(meter, countInCue(sf.from, meter, bpm), sf.to ? sf.to - sf.from + 3 : 24);
+    if (!sf.rec) return;
+    const downbeat = sf.rec.first + meter.perBar * meter.beatSec;
+    const barLen = (meter.beats * 16) / meter.beatType;
+    const maxBars = sf.to ? sf.to - sf.from + 1 : 0;
+    const buf = recorder.analyser ? new Float32Array(recorder.analyser.fftSize) : null;
+    const sr = recorder.ctx ? recorder.ctx.sampleRate : 48000;
+    sf.rec.timer = setInterval(() => {
+      const r = sf.rec;
+      if (!r || !recorder.active) return;
+      const tNow = recNow() - downbeat - (audio.IOS ? 0.12 : 0.07);
+      let midi = null, rms = 0;
+      if (buf && recorder.analyser) {
+        recorder.analyser.getFloatTimeDomainData(buf);
+        for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+        rms = Math.sqrt(rms / buf.length);
+        const hit = audio.detectPitch(buf, sr, 0.006);
+        midi = hit && hit.freq > 60 && hit.freq < 1600 ? 69 + 12 * Math.log2(hit.freq / 440) : null;
+      }
+      $('sf-now').textContent = midi === null ? '–' : noteLabel(Math.round(midi - (state.transpose || 0)) + (state.transpose || 0));
+      if (tNow < 0) return;
+      r.L.push(tNow, midi, rms);
+      const bar = Math.floor((r.L.current * r.L.slotUnits) / barLen); // 0부터
+      if (maxBars && bar >= maxBars) { sfStop(true); return; } // 끝 마디까지 불렀으면 저절로 멈춘다
+      if (sf.from + bar !== r.bar) { r.bar = sf.from + bar; sfMark(); }
+      $('sf-msg').textContent = t('sf.singing', { bar: r.bar });
+      sfLive(barLen, bar);
+    }, 25);
+  }
+  // 지금까지 부른 음을 악보의 그 자리에 바로 써 넣는다 (자주 그리면 느려서 0.6초마다)
+  async function sfLive(barLen, bar) {
+    const r = sf.rec;
+    if (!r || r.drawing || performance.now() - r.lastDraw < 600) return;
+    const events = r.L.events(r.L.current);
+    const key = bar + '|' + events.map((e) => e.start + ':' + e.dur + ':' + e.pitches[0]).join(',');
+    if (key === r.drawn) return;
+    r.drawing = true;
+    r.lastDraw = performance.now();
+    try {
+      const shift = state.transpose || 0;
+      const model = { title: '', tempo: r.bpm, fifths: 0, beats: r.meter.beats, beatType: r.meter.beatType, bars: bar + 1,
+        parts: [{ name: '', clef: 'G', events: events.map((e) => ({ start: e.start, dur: e.dur, pitches: e.pitches.map((p) => p - shift) })) }] };
+      const res = tools.spliceMeasures(r.orig, core.modelToMusicXml(model), sf.from, 'replace', { keepRests: true });
+      if (sf.rec !== r) return;
+      r.liveXml = res.xml;
+      state.xml = res.xml;
+      state.info = core.getXmlInfo(res.xml);
+      await draw(true);
+      sfMark();
+      sfScroll(sf.from + bar);
+      r.drawn = key;
+    } catch (e) { console.warn('live write failed', e); }
+    r.drawing = false;
+  }
+  function sfScroll(n) {
+    const b = barBoxes().get(n);
+    if (!b) return;
+    const pr = $('paper').getBoundingClientRect();
+    const top = pr.top + b.y0, bottom = pr.top + b.y1;
+    const headH = document.querySelector('.top').getBoundingClientRect().bottom;
+    const limit = $('singfix').getBoundingClientRect().top;
+    if (top < headH + 8 || bottom > limit - 8) window.scrollTo({ top: window.scrollY + top - headH - 40, behavior: 'smooth' });
+  }
+  // 멈춤. keep=true면 녹음을 다시 정확하게 듣고 그 마디들을 확정한다
+  async function sfStop(keep) {
+    const r = sf.rec;
+    if (!r) return;
+    sf.rec = null;
+    clearInterval(r.timer);
+    stopClicks();
+    $('btn-singfix').classList.remove('rec');
+    $('sf-rec').textContent = t('sf.record');
+    $('sf-now').textContent = '';
+    const seconds = recorder.active ? recNow() : 0;
+    const blob = await recorder.stop();
+    // 화면은 부르는 동안 써 넣은 악보 그대로 두고, 원래 악보 위에 확정한다
+    state.xml = r.orig;
+    state.info = core.getXmlInfo(r.orig);
+    if (!keep || !blob) { await draw(true); sfInfo(); return; }
+    const opts = { bpm: r.bpm, beats: r.meter.beats, beatType: r.meter.beatType, offset: r.first + r.meter.perBar * r.meter.beatSec, clickStart: r.first, clickSec: r.meter.beatSec, grid: r.grid };
+    try {
+      const d = new Date();
+      await store.recordings.add({ name: (state.title || t('rc.nameVoice')) + ' · ' + t('sf.barN', { n: sf.from }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), blob, seconds, kind: 'voice', opts });
+    } catch (e) { console.warn('could not keep recording', e); }
+    $('sf-msg').textContent = t('sf.final', { p: 0 });
+    const target = { mode: 'replace', from: sf.from };
+    try {
+      const res = await transcribeSung(blob, opts, (p) => { $('sf-msg').textContent = t('sf.final', { p }); }, scoreKey());
+      // 끝 마디를 정했으면 그 뒤로 넘친 음은 버린다
+      if (sf.to) {
+        const len = ((sf.to - sf.from + 1) * r.meter.beats * 16) / r.meter.beatType;
+        res.model.parts.forEach((p) => { p.events = p.events.filter((e) => e.start < len).map((e) => Object.assign({}, e, { dur: Math.min(e.dur, len - e.start) })); });
+        res.model.bars = Math.min(res.model.bars || Infinity, sf.to - sf.from + 1);
+      }
+      const put = await deliverModel(res.model, target);
+      toast(t('cr.replaced', { n: put ? put.bars : 0, bar: sf.from }), 5000);
+    } catch (e) {
+      console.warn('final pass failed, keeping the live version', e);
+      if (r.liveXml) { await applyXml(r.liveXml, { generated: true }); toast(t('cr.replaced', { n: r.bar - sf.from + 1, bar: sf.from }), 5000); }
+      else { await draw(true); toast(t(e && /^err\./.test(e.message) ? e.message : 'err.noVoice'), 5000); }
+    }
+    sfInfo();
   }
 
   async function scanFile(file) {
@@ -1395,9 +2040,9 @@
 
   /* ---------- 안경으로 보내기 ---------- */
   // 안경 화면(glasses/)은 https 주소에서만 열린다. 이 앱이 그런 주소에 올라가 있으면 옆 폴더를, 아니면 기본 주소를 쓴다.
-  const GLASSES_HOME = 'https://wondermaker-studio.github.io/musicmory-glasses/glasses/';
+  const GLASSES_HOME = 'https://wondermaker-studio.github.io/musicmory-glasses/musicmory-web/glasses/';
   function glassesBase() {
-    if (location.protocol === 'https:' && !/(^|\.)claude\.ai$|claudeusercontent|anthropic/.test(location.hostname)) return new URL('glasses/', location.href).href;
+    if (!inApp && location.protocol === 'https:' && !/(^|\.)claude\.ai$|claudeusercontent|anthropic|^localhost$/.test(location.hostname)) return new URL('glasses/', location.href).href;
     return GLASSES_HOME;
   }
   async function glassesLink() {
@@ -1501,7 +2146,14 @@
     return best;
   }
 
+  // 악보를 누르면 열려 있던 도구 창(음역 맞추기, 안경, 가사, 연주 따라가기)은 닫는다. 수정·펜 모드는 그대로.
+  function closeToolPanels() {
+    ['panel-voice', 'panel-glasses', 'panel-lyrics'].forEach((id) => { const el = $(id); if (el && !el.hidden && !el.contains(document.activeElement)) el.hidden = true; });
+    if (!$('panel-listen').hidden && !follower.running) $('panel-listen').hidden = true;
+  }
   async function onSheetClick(e) {
+    closeToolPanels();
+    if (sf.open) { if (!sf.rec) sfPick(e); return; } // 불러서 고치기: 누른 마디를 고른다
     const i = stepAt(e.clientX, e.clientY);
     if (i >= 0) player.seek(i);
     if (!state.editing) return;
@@ -1545,12 +2197,30 @@
   }
   const picture = () => ({ svg: $('sheet').querySelector('svg'), paper: $('paper'), steps: tl.steps, title: state.title, composer: composerLine(), ink });
 
+  // 앱에서는 파일을 임시 폴더에 쓰고 공유 시트(파일에 저장, 카카오톡, 메일, AirDrop…)를 띄운다.
+  async function saveInApp(filename, blob) {
+    const fs = appPlugin('Filesystem'), share = appPlugin('Share');
+    if (!fs || !share) throw { code: 'unavailable' };
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    const name = filename.replace(/[\\/:*?"<>|]/g, '_');
+    const res = await fs.writeFile({ path: name, data: btoa(bin), directory: 'CACHE' });
+    try {
+      await share.share({ title: name, files: [res.uri] });
+    } catch (e) {
+      if (/cancel/i.test((e && (e.message || e.errorMessage)) || '')) throw { code: 'declined' };
+      throw e;
+    }
+  }
+
   async function saveFile(filename, blob) {
     if (inArtifact) {
       if (!downloads) throw { code: 'unavailable' };
       await downloads.save({ filename, data: blob });
       return;
     }
+    if (inApp) return saveInApp(filename, blob);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1682,6 +2352,67 @@
     tunerTexts();
   }
 
+  // 글 넣는 칸을 화면 가운데로 (휴대폰 키보드가 올라온 뒤에도 보이게)
+  function centerOn(el) {
+    const go = () => { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); } };
+    requestAnimationFrame(go);
+    setTimeout(go, 350); // 키보드가 다 올라온 뒤 한 번 더
+  }
+
+  /* ---------- 소리·마이크 점검: 기기에서 무엇이 막혔는지 한눈에 ---------- */
+  async function runDiag() {
+    const out = $('diag-out'), lines = [];
+    const show = () => { out.hidden = false; out.textContent = lines.join('\n'); };
+    $('diag-run').disabled = true;
+    try {
+      lines.push('App: ' + (inApp ? 'iOS/Android app' : 'browser') + ' · ' + (audio.IOS ? 'iOS' : navigator.platform));
+      lines.push('Playback: ' + (audio.useElement() ? '<audio> element' : 'Web Audio'));
+      const ctx = audio.audioCtx();
+      lines.push('Web Audio: ' + ctx.state + ' · ' + ctx.sampleRate + ' Hz');
+      lines.push('Audio session: ' + (navigator.audioSession ? navigator.audioSession.type : '-'));
+      show();
+      audio.playShort(0.7, (c, d, t0) => {
+        const o = c.createOscillator(), g = c.createGain();
+        o.frequency.value = 660; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.25, t0 + 0.02); g.gain.setTargetAtTime(0.0001, t0 + 0.45, 0.05);
+        o.connect(g).connect(d); o.start(t0); o.stop(t0 + 0.7);
+      });
+      lines.push(t('diag.beep'));
+      show();
+      await new Promise((r) => setTimeout(r, 300));
+      ctx.resume().catch(() => {});
+      lines.push('Web Audio (after tap): ' + ctx.state);
+      let mic = null;
+      try {
+        mic = await audio.openMic(2048);
+        lines.push('Mic: allowed · ' + (mic.stream.getAudioTracks()[0] || {}).label + ' · processing ' + mic.ctx.state);
+        lines.push(t('diag.sing'));
+        show();
+        const buf = new Float32Array(2048);
+        let max = 0, pitches = [];
+        for (let i = 0; i < 50; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          mic.analyser.getFloatTimeDomainData(buf);
+          let rms = 0;
+          for (let k = 0; k < buf.length; k++) rms += buf[k] * buf[k];
+          max = Math.max(max, Math.sqrt(rms / buf.length));
+          const hit = audio.detectPitch(buf, mic.ctx.sampleRate, 0.003);
+          if (hit) pitches.push(noteLabel(Math.round(69 + 12 * Math.log2(hit.freq / 440))));
+        }
+        lines.push('Mic level (max): ' + max.toFixed(4) + (max < 0.0005 ? '  ⚠ ' + t('diag.silent') : '  ✓'));
+        lines.push('Heard notes: ' + (pitches.length ? Array.from(new Set(pitches)).slice(0, 8).join(' ') : '-'));
+        lines.push('Mic processing after 2.5 s: ' + mic.ctx.state);
+      } catch (e) {
+        lines.push('Mic: ' + (e && (e.name || e.message)));
+      } finally {
+        if (mic) mic.close();
+      }
+    } catch (e) {
+      lines.push('Error: ' + (e && e.message));
+    }
+    show();
+    $('diag-run').disabled = false;
+  }
+
   /* ---------- 설정 ---------- */
   function renderSkins() {
     const box = $('skins');
@@ -1743,12 +2474,13 @@
     MIX.forEach(([id, key]) => { $(id).value = Math.round(prefs[key] * 100); });
     $('click-sound').value = prefs.clickSound;
     ACC.forEach(([id, key]) => $(id).setAttribute('aria-pressed', String(prefs[key])));
+    $('acc-sing').setAttribute('aria-pressed', String(!!prefs.sing));
   }
   function toggleMixer(open) {
     const el = $('mixer');
     const show = open === undefined ? el.hidden : open;
     el.hidden = !show;
-    if (show) { toggleSecPanel(false); el.style.bottom = $('transport').getBoundingClientRect().height + 'px'; }
+    if (show) { if (sf.open && !sf.rec) openSingFix(false); toggleSecPanel(false); el.style.bottom = $('transport').getBoundingClientRect().height + 'px'; }
     $('btn-mixer').setAttribute('aria-pressed', String(show));
     $('btn-mixer').setAttribute('aria-expanded', String(show));
   }
@@ -1785,7 +2517,9 @@
     $('main').classList.toggle('no-transport', name !== 'score');
     closeMenus();
     if (name !== 'score') { player.pause(); toggleMixer(false); toggleSecPanel(false); stopListen(); }
-    if (name !== 'create' && recorder.active) { clearInterval(recTimer); recorder.stop(); $('rec-toggle').textContent = t('cr.record'); status('sing-status', ''); }
+    if (name !== 'score' && sf.open) openSingFix(false);
+    if (name !== 'create' && recorder.active && !sf.rec) abortRecording();
+    if (name === 'create') { syncRecTarget(); refreshRecs(); }
     if (name !== 'tuner') {
       if (tuner.running) { tuner.stop(); tunerTexts(); }
       refTone.stop();
@@ -1864,6 +2598,7 @@
     $('section-form').addEventListener('submit', submitSection);
 
     // 도구, 수정, 메모
+    $('btn-glasses').addEventListener('click', () => { showGlassesLink().catch((e) => toast(errText(e, 'toast.openFail'), 4500)); });
     $('btn-tools').addEventListener('click', () => {
       const menu = $('tools-menu'), open = menu.hidden;
       closeMenus();
@@ -1881,6 +2616,10 @@
     $('vo-auto').addEventListener('change', (e) => { prefs.autoFit = e.target.checked; prefs.voice = $('vo-type').value === '__custom' ? prefs.voice : $('vo-type').value; savePrefs(); });
     $('btn-edit').addEventListener('click', () => setEditing(!state.editing));
     $('view-mode').addEventListener('change', (e) => { state.view = e.target.value; setStatus('status.drawing'); requestAnimationFrame(() => draw(true)); });
+    $('score-title').addEventListener('click', renameScore);
+    $('score-title').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); renameScore(); } });
+    $('piano-style').value = prefs.pianoStyle;
+    $('piano-style').addEventListener('change', (e) => { prefs.pianoStyle = e.target.value; savePrefs(); setStatus('status.drawing'); requestAnimationFrame(() => draw(true)); });
     $('li-toggle').addEventListener('click', toggleListen);
     $('li-close').addEventListener('click', () => { stopListen(); $('panel-listen').hidden = true; });
     $('ly-dictate').addEventListener('click', toggleDictation);
@@ -1937,7 +2676,7 @@
       prefs.clickSound = e.target.value;
       player.clickSound = prefs.clickSound;
       savePrefs();
-      audio.playClick(audio.audioCtx(), audio.audioCtx().destination, 0, 2, prefs.clickSound, 1.2 * Math.max(0.2, prefs.clickVol)); // 미리 듣기
+      audio.playShort(0.4, (c, d, t0) => audio.playClick(c, d, t0, 2, prefs.clickSound, 1.2 * Math.max(0.2, prefs.clickVol))); // 미리 듣기
     });
     document.querySelectorAll('[data-ink]').forEach((b) => b.addEventListener('click', () => { inkState.tool = b.dataset.ink; ink.setTool(inkState.tool); renderInkBar(); }));
 
@@ -1963,6 +2702,13 @@
     // 믹서
     $('btn-mixer').addEventListener('click', () => toggleMixer());
     MIX.forEach(([id, key]) => $(id).addEventListener('input', (e) => { prefs[key] = e.target.value / 100; applyMix(); savePrefs(); }));
+    $('acc-sing').addEventListener('click', () => {
+      prefs.sing = !prefs.sing;
+      player.sing = prefs.sing;
+      savePrefs(); renderMixer();
+      if (player.playing) player.seek(player.pos); // 바로 바뀌게
+      if (prefs.sing && tl && !tl.steps.some((st) => st.notes.some((n) => n.lyric))) toast(t('mix.noLyrics'), 4500);
+    });
     ACC.forEach(([id, key]) => $(id).addEventListener('click', () => {
       prefs[key] = !prefs[key];
       applyMix(); savePrefs(); renderMixer();
@@ -1986,6 +2732,70 @@
     };
     $('zoom-out').addEventListener('click', () => setZoom(prefs.zoom - 0.1));
     $('zoom-in').addEventListener('click', () => setZoom(prefs.zoom + 0.1));
+    // 두 손가락 확대·축소 (맥 트랙패드의 핀치·Ctrl+휠도 같은 방식)
+    (() => {
+      const paper = $('paper');
+      let pinch = null, wheelTimer = 0;
+      const layers = () => Array.from(paper.children).filter((el) => el.id !== 'inline-edit');
+      const preview = (k, cx, cy) => {
+        paper.classList.add('pinching');
+        paper.style.setProperty('--pinch-x', cx + 'px');
+        paper.style.setProperty('--pinch-y', cy + 'px');
+        layers().forEach((el) => { el.style.transform = 'scale(' + k + ')'; });
+      };
+      const commit = async (k, cy) => {
+        const target = Math.max(0.4, Math.min(1.8, Math.round(prefs.zoom * k * 20) / 20));
+        const r = paper.getBoundingClientRect(), frac = r.height ? cy / r.height : 0, screenY = r.top + cy;
+        if (Math.abs(target - prefs.zoom) < 0.01) { layers().forEach((el) => { el.style.transform = ''; }); paper.classList.remove('pinching'); return; }
+        prefs.zoom = target;
+        savePrefs();
+        updateHead();
+        await draw(false);
+        layers().forEach((el) => { el.style.transform = ''; });
+        paper.classList.remove('pinching');
+        // 손가락 사이에 있던 자리가 화면의 같은 높이에 오게
+        const r2 = paper.getBoundingClientRect();
+        window.scrollBy(0, r2.top + frac * r2.height - screenY);
+      };
+      const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      paper.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 2) return;
+        const r = paper.getBoundingClientRect();
+        pinch = { d0: dist(e.touches), k: 1, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top };
+      }, { passive: true });
+      paper.addEventListener('touchmove', (e) => {
+        if (!pinch || e.touches.length !== 2) return;
+        e.preventDefault();
+        const lo = 0.4 / prefs.zoom, hi = 1.8 / prefs.zoom;
+        pinch.k = Math.max(lo, Math.min(hi, dist(e.touches) / pinch.d0));
+        preview(pinch.k, pinch.cx, pinch.cy);
+      }, { passive: false });
+      const end = (e) => {
+        if (!pinch || e.touches.length >= 2) return;
+        const p = pinch;
+        pinch = null;
+        commit(p.k, p.cy);
+      };
+      paper.addEventListener('touchend', end);
+      paper.addEventListener('touchcancel', end);
+      // iOS 사파리의 제스처 이벤트(웹 화면 전체가 커지는 것)를 막는다
+      ['gesturestart', 'gesturechange'].forEach((ev) => paper.addEventListener(ev, (e) => e.preventDefault()));
+      let wheelK = 1, wheelY = 0;
+      paper.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        const r = paper.getBoundingClientRect();
+        wheelK = Math.max(0.4 / prefs.zoom, Math.min(1.8 / prefs.zoom, wheelK * Math.exp(-e.deltaY / 200)));
+        wheelY = e.clientY - r.top;
+        preview(wheelK, e.clientX - r.left, wheelY);
+        clearTimeout(wheelTimer);
+        wheelTimer = setTimeout(() => { const k = wheelK; wheelK = 1; commit(k, wheelY); }, 250);
+      }, { passive: false });
+    })();
+    $('diag-run').addEventListener('click', runDiag);
+    $('ly-text').addEventListener('focus', () => centerOn($('panel-lyrics')));
+    // 아래 조작대 높이만큼 악보 아래에 여백을 둔다 (휴대폰에서 조작대가 얇아지면 악보가 더 보이게)
+    if (window.ResizeObserver) new ResizeObserver(() => root.style.setProperty('--dock-h', Math.round($('transport').getBoundingClientRect().height) + 'px')).observe($('transport'));
     $('my-name').value = prefs.myName;
     $('my-name').addEventListener('input', (e) => { prefs.myName = e.target.value.trim().slice(0, 40); savePrefs(); });
     const langSel = $('lang');
@@ -1998,12 +2808,19 @@
     langSel.addEventListener('change', () => { i18n.setLang(langSel.value); applyLanguage(); });
 
     // 만들기
-    const setRecBpm = (v) => { recBpm = Math.max(40, Math.min(200, v)); $('rec-bpm').textContent = '♩ ' + recBpm; };
+    $('btn-singfix').addEventListener('click', () => openSingFix(!sf.open));
+    $('sf-close').addEventListener('click', () => openSingFix(false));
+    $('sf-rec').addEventListener('click', sfRecord);
+    $('sf-from').addEventListener('change', () => { sf.from = Math.max(1, Math.min(tl ? tl.scoreMeasures : 1, parseInt($('sf-from').value, 10) || 1)); if (sf.to && sf.to < sf.from) sf.to = 0; sfInfo(); });
+    $('sf-to').addEventListener('change', () => { const v = parseInt($('sf-to').value, 10); sf.to = v >= sf.from ? Math.min(v, tl ? tl.scoreMeasures : v) : 0; sfInfo(); });
+    $('rec-target').addEventListener('change', syncRecTarget);
+    $('rec-from').addEventListener('change', syncRecTarget);
+    $('rec-kind').addEventListener('change', () => { $('rec-grid').disabled = $('rec-kind').value === 'music'; });
     $('rec-bpm-down').addEventListener('click', () => setRecBpm(recBpm - 2));
     $('rec-bpm-up').addEventListener('click', () => setRecBpm(recBpm + 2));
     $('rec-toggle').addEventListener('click', toggleRecord);
     $('rec-file').addEventListener('click', () => $('file-audio').click());
-    $('file-audio').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) singToScore(f); });
+    $('file-audio').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) singToScore(f, undefined, recTarget()); });
     $('hear-pick').addEventListener('click', () => $('file-hear').click());
     $('file-hear').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) hearFile(f); });
     $('scan-pick').addEventListener('click', () => $('file-scan').click());
@@ -2106,8 +2923,57 @@
     renderLibrary();
   }
 
+  /* 아래에 뜨는 작은 창(구간, 불러서 고치기)의 숫자 칸: 누르면 화면 전체가 올라가지 않고, 그 창만 키보드 바로 위로 */
+  (function keyboardPanels() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let active = null, savedY = null;
+    const reset = (panel) => {
+      panel.style.top = '';
+      panel.style.bottom = $('transport').getBoundingClientRect().height + 'px';
+      panel.classList.remove('kb');
+    };
+    const place = () => {
+      if (!active) return;
+      const panel = active.closest('.mixer');
+      if (!panel) return;
+      const kb = window.innerHeight - vv.height - vv.offsetTop; // 키보드가 가린 높이
+      if (kb > 80) {
+        panel.classList.add('kb');
+        panel.style.bottom = 'auto';
+        panel.style.top = Math.max(vv.offsetTop + 4, vv.offsetTop + vv.height - panel.offsetHeight - 4) + 'px';
+      } else reset(panel);
+      if (savedY !== null && Math.abs(window.scrollY - savedY) > 2) window.scrollTo(0, savedY); // 악보는 제자리에
+    };
+    const isNum = (el) => el && el.matches && el.matches('.mixer input');
+    // 누를 때 브라우저가 화면을 끌어올리지 않게: 직접 초점을 준다
+    document.addEventListener('touchstart', (e) => {
+      const inp = e.target.closest && e.target.closest('.mixer input');
+      if (!inp || document.activeElement === inp) return;
+      savedY = window.scrollY;
+      e.preventDefault();
+      inp.focus({ preventScroll: true });
+      try { inp.select(); } catch (err) { /* 숫자 칸은 select가 안 될 수 있다 */ }
+    }, { passive: false, capture: true });
+    document.addEventListener('focusin', (e) => {
+      if (!isNum(e.target)) return;
+      active = e.target;
+      if (savedY === null) savedY = window.scrollY;
+      [30, 200, 450].forEach((ms) => setTimeout(place, ms));
+    });
+    document.addEventListener('focusout', (e) => {
+      if (e.target !== active) return;
+      const panel = active.closest('.mixer');
+      active = null;
+      setTimeout(() => { if (!active) { savedY = null; if (panel && !panel.hidden) reset(panel); } }, 120);
+    });
+    vv.addEventListener('resize', place);
+    vv.addEventListener('scroll', place);
+  })();
+
   window.SA.app = {
     state, prefs, player, tuner, glassesLink, ink, follower, hearFile, removeClicks, get listenStats() { return listenStats; }, applyXml, singToScore, scanFile, importFile, importFiles, exportData, makeExport, openScore, flushSync, keyNow,
+    transcribeSung, barBox: (n) => barBoxes().get(n), get singFix() { return { open: sf.open, from: sf.from, to: sf.to, rec: !!sf.rec, bar: sf.rec ? sf.rec.bar : 0 }; },
     get timeline() { return tl; }, get osmd() { return osmd; }, get step() { return step; }, get backend() { return backend; },
   };
   start();

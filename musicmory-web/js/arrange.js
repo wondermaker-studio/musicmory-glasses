@@ -28,7 +28,7 @@
       }
       const used = list.reduce((mx, n) => Math.max(mx, n.off + n.dur), 0);
       const len = Math.max(1, Math.round((used > 0 ? used : (beats * 4) / beatType) * 4));
-      return { list, el: m, len, fifths, attrs, compound: beatType === 8 && beats % 3 === 0 && beats > 3 };
+      return { list, el: m, len, fifths, attrs, beatType, compound: beatType === 8 && beats % 3 === 0 && beats > 3 };
     });
   }
 
@@ -47,45 +47,151 @@
     if (first && !first.textContent.trim()) first.textContent = 'Melody';
   }
 
-  /* ---------- 피아노 반주 악보 ---------- */
-  // 코드 기호를 따라 오른손은 화음, 왼손은 근음을 친다. 코드 기호도 피아노 줄 위에 다시 적는다.
-  function withPiano(xmlText) {
+  /* ---------- 피아노 반주 악보 (자동 편곡) ---------- */
+  // 코드 기호와 박자·빠르기를 보고 반주 모양(스타일)을 골라 양손 악보를 만든다.
+  //  ballad: 왼손 8분음표 펼침화음(1-5-8-10), 오른손 화음을 길게
+  //  pop:    왼손 근음·5음, 오른손 화음을 3+3+2 리듬(당김음)으로
+  //  waltz:  3/4 — 왼손 첫 박 근음, 오른손 둘째·셋째 박 화음
+  //  block:  마디(코드)마다 양손 화음을 길게
+  // 오른손 화음은 앞 화음과 가장 가까운 자리바꿈을 골라 매끄럽게 잇고(성부 진행), 멜로디보다 낮게 둔다.
+  const STYLES = ['auto', 'ballad', 'pop', 'waltz', 'block'];
+
+  function pickStyle(style, frame, bpm) {
+    if (STYLES.includes(style) && style !== 'auto') return style;
+    const beats = frame.len; // 16분음표 단위 마디 길이
+    if (frame.compound) return 'ballad';
+    if (beats === 12) return 'waltz';
+    return bpm && bpm < 96 ? 'ballad' : 'pop';
+  }
+
+  // 한 마디 안에서 손이 칠 자리: [{ at, kind }] kind: 'R','5','8','10'(왼손 펼침) / 'B'(왼손 근음) / 'C'(오른손 화음) / '-'(쉼)
+  function pattern(style, len, compound, hand) {
+    const out = [];
+    const every = (step, kinds) => { for (let at = 0, i = 0; at < len; at += step, i++) out.push({ at, kind: kinds[i % kinds.length] }); };
+    if (style === 'block') { out.push({ at: 0, kind: hand === 'L' ? 'B' : 'C' }); return out; }
+    if (style === 'waltz') {
+      if (hand === 'L') { out.push({ at: 0, kind: 'B' }); return out; }
+      out.push({ at: 0, kind: '-' });
+      for (let at = 4; at < len; at += 4) out.push({ at, kind: 'C' });
+      return out;
+    }
+    if (style === 'ballad') {
+      if (hand === 'L') { every(2, compound ? ['R', '5', '8', '10', '8', '5'] : ['R', '5', '8', '10', '8', '5', '8', '5']); return out; }
+      // 오른손: 반 마디마다(겹박자는 점4분음표마다) 화음
+      every(compound ? 6 : len >= 16 ? 8 : len, ['C']);
+      return out;
+    }
+    // pop
+    if (hand === 'L') {
+      if (len >= 16) { out.push({ at: 0, kind: 'B' }, { at: 8, kind: '5' }); } else out.push({ at: 0, kind: 'B' });
+      return out;
+    }
+    if (len === 16) { out.push({ at: 0, kind: 'C' }, { at: 6, kind: 'C' }, { at: 12, kind: 'C' }); return out; }
+    every(4, ['C']);
+    return out;
+  }
+
+  function lowRoot(pc) { let m = 36 + pc; if (m < 40) m += 12; return m; } // E2~D#3
+  function lhNote(kind, c) {
+    const r = lowRoot(c.root);
+    const has = (x) => c.tones.includes(x);
+    const third = has(3) && !has(4) ? 3 : has(4) ? 4 : has(5) ? 5 : 2;
+    const fifth = has(7) ? 7 : has(6) ? 6 : has(8) ? 8 : 7;
+    switch (kind) {
+      case 'B': return [lowRoot(c.bass)];
+      case 'R': return [lowRoot(c.bass)];
+      case '5': return [r + fifth];
+      case '8': return [r + 12];
+      case '10': return [r + 12 + third];
+      default: return [r];
+    }
+  }
+  // 오른손 화음: 앞 화음과 가장 가까운 자리바꿈. 꼭대기 음은 ceil 이하.
+  function voiceChord(c, prev, ceil) {
+    const pcs = Array.from(new Set(c.tones.map((t) => mod(c.root + t, 12))));
+    // 음이 넷 이상이면 5음을 빼서 손에 맞게
+    let use = pcs;
+    if (use.length > 4) use = use.filter((pc) => pc !== mod(c.root + 7, 12)).slice(0, 4);
+    const options = [];
+    for (let low = ceil - 14; low <= ceil - 4; low++) {
+      // low 이상에서 각 음을 가장 낮게 쌓는다
+      const notes = use.map((pc) => { let m = low + mod(pc - low, 12); return m; }).sort((a, b) => a - b);
+      if (notes[notes.length - 1] > ceil || notes[notes.length - 1] - notes[0] > 12) continue;
+      options.push(notes);
+    }
+    if (!options.length) { let base = 60 + c.root; if (base > 66) base -= 12; return c.tones.map((t) => base + t); }
+    const center = prev ? prev.reduce((a, b) => a + b, 0) / prev.length : ceil - 4;
+    const cost = (ns) => {
+      const mid = ns.reduce((a, b) => a + b, 0) / ns.length;
+      let d = Math.abs(mid - center);
+      if (prev) d += ns.reduce((sum, n) => sum + Math.min(...prev.map((p) => Math.abs(p - n))), 0) * 0.3;
+      return d;
+    };
+    return options.reduce((best, ns) => (cost(ns) < cost(best) ? ns : best));
+  }
+
+  function withPiano(xmlText, style, bpm) {
     const doc = core.parseXml(xmlText);
     const frames = measureFrames(doc.querySelector('part'));
     const chords = core.chordsByMeasure(xmlText);
     if (!chords.some((c) => c && c.length)) throw new Error('err.needChords');
-    let cur = null;
+    if (!bpm) {
+      const snd = doc.querySelector('sound[tempo]'), pm = doc.querySelector('metronome per-minute');
+      bpm = parseFloat((snd && snd.getAttribute('tempo')) || (pm && pm.textContent)) || 100;
+    }
+    let cur = null, prevVoicing = null;
     let x = '<part id="P-PIANO">';
     frames.forEach((f, mi) => {
+      const st = mi === frames.length - 1 ? 'block' : pickStyle(style, f, bpm);
       x += '<measure number="' + (f.el.getAttribute('number') || mi + 1) + '"' + (f.el.getAttribute('implicit') === 'yes' ? ' implicit="yes"' : '') + '>';
       if (mi === 0) {
         x += '<attributes><divisions>4</divisions>' + (f.attrs.includes('<key>') ? '' : '<key><fifths>' + f.fifths + '</fifths></key>') + f.attrs +
           '<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>';
       } else if (f.attrs) x += '<attributes>' + f.attrs + '</attributes>';
-      // 이 마디의 코드 구간들
+      // 이 마디의 코드가 바뀌는 자리
       const marks = (chords[mi] || []).map((c) => ({ at: Math.min(f.len - 1, Math.max(0, Math.round(c.off * 4))), c })).sort((a, b) => a.at - b.at);
-      const segs = [];
-      let pos = 0, active = cur, fresh = false; // fresh: 이 구간이 코드가 바뀌는 자리에서 시작하는지
-      marks.forEach((mk) => {
-        if (mk.at > pos) { segs.push({ start: pos, len: mk.at - pos, c: active, fresh }); pos = mk.at; }
-        active = mk.c;
-        fresh = true;
-      });
-      segs.push({ start: pos, len: f.len - pos, c: active, fresh });
-      cur = active;
+      const startChord = cur;
+      const chordAt = (pos) => { let c = startChord; marks.forEach((mk) => { if (mk.at <= pos) c = mk.c; }); return c; };
+      if (marks.length) cur = marks[marks.length - 1].c;
+      // 멜로디 가장 낮은 음 → 오른손 화음 꼭대기 한계
+      const mel = f.list.filter((n) => n.midi !== null && n.midi !== undefined).map((n) => n.midi);
+      const ceil = Math.max(67, Math.min(74, (mel.length ? Math.min(...mel) : 67) + 7));
+
       const hand = (staff) => {
+        const H = staff === 1 ? 'R' : 'L';
+        const hits = pattern(st, f.len, f.compound, H).filter((h) => h.at < f.len);
+        // 코드가 바뀌는 자리에는 반드시 새로 친다
+        marks.forEach((mk) => { if (!hits.some((h) => h.at === mk.at)) hits.push({ at: mk.at, kind: H === 'L' ? 'B' : 'C', change: true }); });
+        hits.sort((a, b) => a.at - b.at);
+        if (H === 'L') {
+          // 코드가 바뀌면 왼손은 그 코드의 베이스부터 다시 시작한다 (펼침화음은 처음 모양부터)
+          const seq = st === 'ballad' ? (f.compound ? ['R', '5', '8', '10', '8', '5'] : ['R', '5', '8', '10', '8', '5', '8', '5']) : null;
+          let idx = 0;
+          hits.forEach((h) => {
+            if (marks.some((mk) => mk.at === h.at)) idx = 0;
+            if (seq) h.kind = seq[idx % seq.length];
+            else if (idx === 0) h.kind = 'B';
+            idx++;
+          });
+        }
+        if (hits[0].at > 0) hits.unshift({ at: 0, kind: '-' });
         let out = '';
-        segs.filter((s) => s.len > 0).forEach((s) => {
-          const pieces = core.splitDuration(s.start, s.len, f.compound);
+        hits.forEach((h, i) => {
+          const end = i + 1 < hits.length ? hits[i + 1].at : f.len;
+          const len = end - h.at;
+          if (len <= 0) return;
+          const c = chordAt(h.at);
           let notes = null;
-          if (s.c) {
-            if (staff === 1) {
-              let base = 60 + s.c.root;
-              if (base > 66) base -= 12;
-              notes = s.c.tones.map((tn) => base + tn);
-              if (s.fresh) out += core.harmonyXml(s.c.name.replace(/♯/g, '#').replace(/♭/g, 'b'));
-            } else notes = [36 + s.c.bass];
+          if (c && h.kind !== '-') {
+            if (H === 'R') { notes = voiceChord(c, prevVoicing, ceil); prevVoicing = notes; }
+            else notes = lhNote(h.kind, c);
           }
+          if (H === 'R' && marks.some((mk) => mk.at === h.at) || (H === 'R' && mi === 0 && h.at === 0 && c)) {
+            const mk = marks.find((m) => m.at === h.at);
+            const cc = mk ? mk.c : c;
+            if (cc) out += core.harmonyXml(cc.name.replace(/♯/g, '#').replace(/♭/g, 'b'));
+          }
+          const pieces = core.splitDuration(h.at, len, f.compound, f.len, f.beatType);
           pieces.forEach(([units, type, dots], pi) => {
             const tail = '<voice>' + staff + '</voice><type>' + type + '</type>' + (dots ? '<dot/>' : '') + '<staff>' + staff + '</staff>';
             if (!notes) { out += '<note><rest/><duration>' + units + '</duration>' + tail + '</note>'; return; }
@@ -180,5 +286,5 @@
     return core.serialize(doc);
   }
 
-  SA.arrange = { withPiano, withTab, fingering };
+  SA.arrange = { withPiano, withTab, fingering, PIANO_STYLES: STYLES };
 })();

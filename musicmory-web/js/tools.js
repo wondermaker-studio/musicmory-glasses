@@ -240,21 +240,117 @@
     return out;
   }
 
+  // 영어 낱말을 음절로 나눈다 (모음 묶음 기준, 대략): twinkle → twin-kle, above → a-bove
+  function syllabify(word) {
+    const m = word.match(/^([^A-Za-z]*)([A-Za-z']+)([^A-Za-z]*)$/);
+    if (!m) return [word];
+    const [, pre, w, post] = m;
+    const lower = w.toLowerCase();
+    // 합성어·접미사: lone+ly, some+thing, hope+ful
+    const suf = lower.match(/^(.*[^aeiou]e)(ly|ness|ment|ful|less|thing|one|times|where|body)$/);
+    if (suf && /[aeiouy]/.test(suf[1].slice(0, -1))) {
+      const head = syllabify(w.slice(0, suf[1].length)), tail = syllabify(w.slice(suf[1].length));
+      head[0] = pre + head[0];
+      tail[tail.length - 1] += post;
+      return head.concat(tail);
+    }
+    // 접미사: test+ing, end+ed, quick+ly
+    const sx = lower.match(/^(.*[aeiouy].*[^aeiou])(ing|ed|est|ness|less|ment|ful|ly)$/);
+    if (sx && !(sx[2] === 'ed' && !/[td]$/.test(sx[1])) && !(sx[2] === 'ly' && /l$/.test(sx[1]))) {
+      const head = syllabify(w.slice(0, sx[1].length)), tail = [w.slice(sx[1].length)];
+      head[0] = pre + head[0];
+      tail[0] += post;
+      return head.concat(tail);
+    }
+    const isV = (i) => /[aeiouy]/.test(lower[i]) && !(lower[i] === 'y' && i === 0);
+    const groups = [];
+    for (let i = 0; i < lower.length;) {
+      if (isV(i)) { const a = i; while (i < lower.length && isV(i)) i++; groups.push([a, i]); } else i++;
+    }
+    // 끝의 묵음 e (make, love) — 단 "-le"(twinkle, little)는 음절
+    if (groups.length > 1) {
+      const lastG = groups[groups.length - 1];
+      if (lastG[0] === lower.length - 1 && lower.endsWith('e') && !/[^aeiou]le$/.test(lower) && !/(ee|ye)$/.test(lower)) groups.pop();
+      else if (lastG[0] === lower.length - 2 && /[^aeiou]es$|[^aeiou]ed$/.test(lower) && !/(ted|ded|ses|zes|ches|shes|ges|ces)$/.test(lower)) groups.pop();
+    }
+    if (groups.length < 2) return [pre + w + post];
+    const ONSET = /^(bl|br|cl|cr|dr|fl|fr|gl|gr|pl|pr|sc|sk|sl|sm|sn|sp|st|sw|tr|tw|th|sh|ch|ph|wh|qu|str|spr|scr|thr|shr|squ)$/;
+    const cuts = [];
+    for (let g = 0; g < groups.length - 1; g++) {
+      const a = groups[g][1], b = groups[g + 1][0]; // 모음 사이 자음 [a, b)
+      // 자음을 소리 단위로 묶는다 (th, sh, ch, ph, wh, gh, ck, qu는 하나)
+      const units = [];
+      for (let i = a; i < b;) { const two = lower.slice(i, i + 2); if (i + 1 < b && /^(th|sh|ch|ph|wh|gh|ck|qu)$/.test(two)) { units.push([i, i + 2]); i += 2; } else { units.push([i, i + 1]); i++; } }
+      let cut;
+      if (units.length <= 1) cut = units.length && lower.slice(units[0][0], units[0][1]) === 'ck' ? b : a; // ro-se, rock-et
+      else if (lower[units[0][0]] === lower[units[1][0]] && units[0][1] - units[0][0] === 1) cut = units[1][0]; // hap-py
+      else {
+        // -le 음절 (twin-kle, lit-tle, ta-ble)
+        if (g === groups.length - 2 && /[^aeiou]le$/.test(lower) && b === lower.length - 1) cut = units[units.length - 2][0];
+        else {
+          // 뒤 음절이 가질 수 있는 가장 긴 첫소리(앞 음절에 자음 하나는 남긴다)
+          cut = units[units.length - 1][0];
+          for (let k = units.length - 2; k >= 1; k--) { if (ONSET.test(lower.slice(units[k][0], b))) cut = units[k][0]; else break; }
+        }
+      }
+      cuts.push(Math.max(1, Math.min(lower.length - 1, cut)));
+    }
+    const parts = [];
+    let p0 = 0;
+    cuts.forEach((c) => { if (c > p0) { parts.push(w.slice(p0, c)); p0 = c; } });
+    parts.push(w.slice(p0));
+    parts[0] = pre + parts[0];
+    parts[parts.length - 1] += post;
+    return parts.filter(Boolean);
+  }
+
+  // 한 줄 가사의 영어 낱말을 음절로 나눈다 (이미 하이픈이 있는 낱말·한글 등은 그대로)
+  function syllabifyText(line) {
+    return line.split(/\s+/).filter(Boolean).map((w) => (w.includes('-') || /[^\x00-\x7F]/.test(w) || /^_+$/.test(w) ? w : syllabify(w).join('-'))).join(' ');
+  }
+
+  // 가사를 박자에 맞춰 놓는다.
+  //  · 한 줄(줄바꿈) = 한 소절(프레이즈). 쉼표나 긴 음에서 멜로디 소절을 나누고, 줄마다 다음 소절 첫 음부터 시작한다.
+  //  · 줄의 음절이 소절의 음보다 적으면 마지막 음절을 남은 음에 길게 늘인다(멜리스마).
+  //  · 영어 낱말은 음표가 남으면 음절로 나눈다(twinkle → twin-kle).
   function setLyrics(xmlText, text) {
     const doc = core.parseXml(xmlText);
     const all = walkPart(firstPart(doc)).flat();
     const v = (all.find((n) => n.midi !== null) || {}).voice; // 가사는 첫 성부(멜로디, 피아노면 오른손)에만
-    const targets = all.filter((n) => n.midi !== null && !n.chord && !n.grace && !n.tieStop && n.voice === v);
+    const mine = all.filter((n) => !n.chord && !n.grace && n.voice === v);
+    const targets = mine.filter((n) => n.midi !== null && !n.tieStop);
     targets.forEach((n) => Array.from(n.el.children).forEach((c) => { if (c.nodeName === 'lyric' && (c.getAttribute('number') || '1') === '1') n.el.removeChild(c); }));
-    const tokens = lyricTokens(text);
-    let used = 0;
-    tokens.forEach((tok, i) => {
-      const n = targets[i];
-      if (!n || !tok) return;
-      n.el.appendChild(lyricEl(doc, tok.text, tok.syl));
-      used++;
+
+    // 멜로디 소절: 쉼표 뒤, 또는 긴 음 뒤에서 새 소절
+    const durs = targets.map((n) => n.dur).sort((a, b) => a - b);
+    const med = durs[durs.length >> 1] || 1;
+    const phraseStart = new Set([0]);
+    let prevTarget = -1;
+    mine.forEach((n) => {
+      if (n.midi === null) { if (prevTarget >= 0) phraseStart.add(prevTarget + 1); return; }
+      if (n.tieStop) return;
+      prevTarget = targets.indexOf(n);
     });
-    return { xml: core.serialize(doc), notes: targets.length, syllables: tokens.filter(Boolean).length, used };
+    targets.forEach((n, i) => { if (i + 1 < targets.length && n.dur >= Math.max(1.5, med * 1.75)) phraseStart.add(i + 1); });
+
+    const lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    // 영어 낱말은 음절로 나눠 음표 하나에 한 음절씩 (Test-ing)
+    const lineTokens = lines.map((l) => lyricTokens(syllabifyText(l)));
+    const starts = Array.from(phraseStart).filter((i) => i < targets.length).sort((a, b) => a - b);
+    const nextStart = (i) => starts.find((s) => s >= i);
+    const multiLine = lineTokens.length > 1;
+    let pos = 0, used = 0;
+    lineTokens.forEach((toks, li) => {
+      if (li > 0 && multiLine) { const s = nextStart(pos); if (s !== undefined) pos = s; }
+      toks.forEach((tok) => {
+        if (pos >= targets.length) return;
+        if (!tok) { pos++; return; }
+        targets[pos].el.appendChild(lyricEl(doc, tok.text, tok.syl));
+        used++;
+        pos++;
+      });
+    });
+    return { xml: core.serialize(doc), notes: targets.length, syllables: lineTokens.reduce((a, l) => a + l.filter(Boolean).length, 0), used };
   }
 
   function lyricEl(doc, text, syl) {
@@ -351,7 +447,19 @@
     } else if (op.type === 'lyric') {
       Array.from(first.el.children).forEach((c) => { if (c.nodeName === 'lyric' && (c.getAttribute('number') || '1') === '1') first.el.removeChild(c); });
       const text = (op.text || '').trim();
-      if (text) {
+      const toks = text ? lyricTokens(syllabifyText(text)) : [];
+      if (toks.length > 1) {
+        // 여러 낱말·음절을 적었으면 이 음부터 한 음에 한 음절씩 차례로 넣는다
+        const flat = walkPart(first.el.parentNode.parentNode).flat().filter((n) => !n.chord && !n.grace && n.voice === first.voice && n.staff === first.staff && n.midi !== null && !n.tieStop);
+        let at = flat.findIndex((n) => n.el === first.el);
+        if (at < 0) at = 0;
+        toks.forEach((tok) => {
+          const n = flat[at++];
+          if (!n || !tok) return;
+          Array.from(n.el.children).forEach((c) => { if (c.nodeName === 'lyric' && (c.getAttribute('number') || '1') === '1') n.el.removeChild(c); });
+          n.el.appendChild(lyricEl(doc, tok.text, tok.syl));
+        });
+      } else if (text) {
         const flat = loc.list.flat ? walkPart(first.el.parentNode.parentNode).flat().filter((n) => n.midi !== null && !n.chord && !n.grace && !n.tieStop) : [];
         const at = flat.findIndex((n) => n.el === first.el);
         const prevLy = at > 0 ? Array.from(flat[at - 1].el.children).find((c) => c.nodeName === 'lyric') : null;
@@ -404,5 +512,154 @@
     return { semitones: best.semitones, octave: best.octave, fits: false };
   }
 
-  SA.tools = { matches, walkPart, autoSections, harmonize, lyricTokens, setLyrics, getLyrics, noteInfo, editNote, melodyRange, fitTranspose, VOICES, FIFTHS_OF_PC };
+  /* ---------- 녹음으로 고치기·이어 붙이기 ---------- */
+  const measuresOf = (part) => Array.from(part.children).filter((m) => m.nodeName === 'measure');
+  // 그 마디에서의 박자·나누기 값 (마디 번호는 1부터)
+  function meterAt(xmlText, bar) {
+    const doc = core.parseXml(xmlText);
+    const part = firstPart(doc);
+    let beats = 4, beatType = 4, divisions = 1;
+    if (!part) return { beats, beatType, divisions, bars: 0, lastNoteBar: 0 };
+    const ms = measuresOf(part);
+    ms.forEach((m, i) => {
+      if (i >= bar) return;
+      const a = child(m, 'attributes');
+      if (!a) return;
+      const d = textOf(a, 'divisions');
+      if (d) divisions = parseFloat(d) || divisions;
+      const tm = child(a, 'time');
+      if (tm) { beats = parseInt(textOf(tm, 'beats'), 10) || beats; beatType = parseInt(textOf(tm, 'beat-type'), 10) || beatType; }
+    });
+    return { beats, beatType, divisions, bars: ms.length, lastNoteBar: lastNoteBar(part) };
+  }
+  // 마지막으로 음(쉼표 아님)이 있는 마디 번호 (없으면 0)
+  function lastNoteBar(part) {
+    const ms = measuresOf(part);
+    for (let i = ms.length - 1; i >= 0; i--) {
+      if (Array.from(ms[i].children).some((n) => n.nodeName === 'note' && child(n, 'pitch'))) return i + 1;
+    }
+    return 0;
+  }
+  // 마디 안 요소들의 시작 위치 (나누기 값 단위)
+  function onsets(m) {
+    const out = new Map();
+    let pos = 0, last = 0;
+    for (let el = m.firstElementChild; el; el = el.nextElementSibling) {
+      if (el.nodeName === 'backup') pos -= parseFloat(textOf(el, 'duration') || '0') || 0;
+      else if (el.nodeName === 'forward') pos += parseFloat(textOf(el, 'duration') || '0') || 0;
+      else if (el.nodeName === 'note') {
+        const chord = !!child(el, 'chord'), grace = !!child(el, 'grace');
+        out.set(el, chord ? last : pos);
+        if (!chord && !grace) { last = pos; pos += parseFloat(textOf(el, 'duration') || '0') || 0; }
+      } else out.set(el, pos);
+    }
+    return out;
+  }
+  // 새로 녹음한 악보(newXml, 한 파트)를 원래 악보의 fromBar 마디부터 넣는다.
+  // mode 'replace': 그 자리의 마디들을 바꾼다 / 'append': 마지막 음이 있는 마디 뒤에 잇는다.
+  // 원래 악보의 조표·박자·음자리표·빠르기 표시와 코드(같은 박 자리)는 그대로 둔다.
+  // opts.keepRests: 쉼표만 있는 마디도 그대로 넣는다 (부르는 동안 바로 보여 줄 때)
+  function spliceMeasures(scoreXml, newXml, fromBar, mode, opts) {
+    const doc = core.parseXml(scoreXml), nd = core.parseXml(newXml);
+    const part = firstPart(doc), npart = firstPart(nd);
+    if (!part || !npart) throw new Error('err.noScore');
+    const old = measuresOf(part);
+    let add = measuresOf(npart);
+    // 새 녹음 끝의 빈 마디는 버린다
+    const hasNote = (m) => Array.from(m.children).some((n) => n.nodeName === 'note' && child(n, 'pitch'));
+    const keep = !!(opts && opts.keepRests);
+    while (!keep && add.length > 1 && !hasNote(add[add.length - 1])) add.pop();
+    if (!keep && !add.some(hasNote)) throw new Error('err.noVoice');
+    const hadFinal = old.length > 0 && Array.from(old[old.length - 1].children).some((el) => el.nodeName === 'barline' && /light-heavy/.test(textOf(el, 'bar-style') || '') && !el.querySelector('repeat'));
+    const start = mode === 'append' ? lastNoteBar(part) : Math.max(0, Math.min(old.length, (fromBar || 1) - 1)); // 0부터
+    const meter = meterAt(scoreXml, start + 1);
+    const oldDiv = meter.divisions;
+    let newDiv = 1;
+    const na = child(add[0], 'attributes');
+    if (na && textOf(na, 'divisions')) newDiv = parseFloat(textOf(na, 'divisions')) || 1;
+    const ratio = oldDiv / newDiv;
+    const made = add.map((m, k) => {
+      const nm = doc.importNode(m, true);
+      // 새 악보의 속성(조표·박자·음자리표)·빠르기 표시는 뺀다
+      Array.from(nm.children).forEach((el) => {
+        if (el.nodeName === 'attributes' || (el.nodeName === 'direction' && el.querySelector('metronome, sound[tempo]')) || el.nodeName === 'print') el.remove();
+        if (el.nodeName === 'barline') el.remove(); // 새 악보의 끝세로줄이 중간에 남지 않게
+      });
+      const was = old[start + k];
+      // 원래 그 마디에 있던 세로줄(도돌이표, 겹세로줄, 끝세로줄)은 그대로 둔다
+      if (was) Array.from(was.children).forEach((el) => { if (el.nodeName === 'barline') nm.appendChild(el.cloneNode(true)); });
+      let attrs = was ? child(was, 'attributes') : null;
+      attrs = attrs ? attrs.cloneNode(true) : doc.createElement('attributes');
+      let dv = child(attrs, 'divisions');
+      if (!dv) { dv = doc.createElement('divisions'); attrs.insertBefore(dv, attrs.firstChild); }
+      dv.textContent = String(newDiv);
+      if (k === 0 || attrs.children.length > 1) nm.insertBefore(attrs, nm.firstChild);
+      if (was) {
+        // 마디 첫머리의 표시(빠르기, 리허설 마크)와 코드는 같은 자리에 다시 둔다
+        const at = onsets(was), nAt = onsets(nm);
+        const notes = Array.from(nm.children).filter((el) => el.nodeName === 'note' && !child(el, 'chord'));
+        Array.from(was.children).forEach((el) => {
+          if (el.nodeName !== 'harmony' && !(el.nodeName === 'direction' && (at.get(el) || 0) === 0)) return;
+          const pos = (at.get(el) || 0) / ratio;
+          const before = notes.find((n) => (nAt.get(n) || 0) >= pos - 1e-6);
+          nm.insertBefore(el.cloneNode(true), before || null);
+        });
+      }
+      return nm;
+    });
+    // 바꿀 마디를 빼고 새 마디를 넣는다
+    const count = mode === 'append' ? Math.max(0, old.length - start) : Math.min(add.length, old.length - start);
+    const after = old[start + count] || null;
+    if (mode === 'append') old.slice(start).forEach((m) => { if (!hasNote(m)) m.remove(); });
+    else old.slice(start, start + count).forEach((m) => m.remove());
+
+    const anchor = mode === 'append' ? null : after;
+    made.forEach((m) => part.insertBefore(m, anchor && anchor.parentNode ? anchor : null));
+    // 뒤에 오는 원래 마디는 원래 나누기 값으로 돌려 둔다
+    if (anchor && anchor.parentNode && newDiv !== oldDiv) {
+      let a = child(anchor, 'attributes');
+      if (!a) { a = doc.createElement('attributes'); anchor.insertBefore(a, anchor.firstChild); }
+      let dv = child(a, 'divisions');
+      if (!dv) { dv = doc.createElement('divisions'); a.insertBefore(dv, a.firstChild); }
+      dv.textContent = String(oldDiv);
+    }
+    // 다른 파트는 길이를 맞춘다 (새로 늘어난 마디는 쉼표)
+    const total = measuresOf(part).length;
+    Array.from(doc.querySelectorAll('part')).forEach((p) => {
+      if (p === part) return;
+      const ms = measuresOf(p);
+      let div = 1;
+      ms.forEach((m) => { const a = child(m, 'attributes'); if (a && textOf(a, 'divisions')) div = parseFloat(textOf(a, 'divisions')) || div; });
+      for (let i = ms.length; i < total; i++) {
+        const m = doc.createElement('measure');
+        const n = doc.createElement('note');
+        const r = doc.createElement('rest'); r.setAttribute('measure', 'yes');
+        const d = doc.createElement('duration'); d.textContent = String(Math.round((meter.beats * 4 * div) / meter.beatType));
+        n.appendChild(r); n.appendChild(d);
+        m.appendChild(n);
+        p.appendChild(m);
+      }
+    });
+    // 끝세로줄은 맨 마지막 마디에만 (중간에 갑자기 끝나는 세로줄이 생기지 않게)
+    const isFinal = (el) => el.nodeName === 'barline' && !el.querySelector('repeat') && /light-heavy/.test(textOf(el, 'bar-style') || '');
+    Array.from(doc.querySelectorAll('part')).forEach((p) => {
+      const ms = measuresOf(p);
+      ms.forEach((m, i) => { if (i < ms.length - 1) Array.from(m.children).forEach((el) => { if (isFinal(el)) el.remove(); }); });
+      const last = ms[ms.length - 1];
+      if (hadFinal && last && !Array.from(last.children).some(isFinal)) {
+        const b = doc.createElement('barline'); b.setAttribute('location', 'right');
+        const st = doc.createElement('bar-style'); st.textContent = 'light-heavy'; b.appendChild(st);
+        last.appendChild(b);
+      }
+    });
+    // 마디 번호 다시 매기기
+    Array.from(doc.querySelectorAll('part')).forEach((p) => {
+      const ms = measuresOf(p);
+      const base = ms.length && ms[0].getAttribute('number') === '0' ? 0 : 1;
+      ms.forEach((m, i) => m.setAttribute('number', String(i + base)));
+    });
+    return { xml: core.serialize(doc), from: start + 1, bars: add.length };
+  }
+
+  SA.tools = { meterAt, spliceMeasures, matches, walkPart, autoSections, harmonize, lyricTokens, syllabify, syllabifyText, setLyrics, getLyrics, noteInfo, editNote, melodyRange, fitTranspose, VOICES, FIFTHS_OF_PC };
 })();

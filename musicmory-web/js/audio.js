@@ -56,7 +56,13 @@
             if (tie.StartNote !== n) return;
             len = tie.Duration.RealValue * 4;
           }
-          notes.push({ midi: n.halfTone + 12, len, part: Math.max(0, part) });
+          let lyric = '';
+          try {
+            const le = ve.LyricsEntries;
+            const e = le && ((le.getValue && le.getValue('1')) || (typeof le.values === 'function' ? le.values()[0] : null));
+            if (e && e.Text) lyric = e.Text;
+          } catch (err) { /* 가사 없음 */ }
+          notes.push({ midi: n.halfTone + 12, len, part: Math.max(0, part), lyric });
         });
       });
       const r = cursor.cursorElement.getBoundingClientRect();
@@ -197,22 +203,185 @@
     return { title: opts.title, fifths: opts.fifths, minor: opts.minor, tempos, timeSigs, tracks: tracks.filter((t) => t.notes.length) };
   }
 
+  /* ---------- 노래 목소리용: 음절 → 모음·자음 ---------- */
+  // 모음별 공명 [주파수, 크기, Q] (여성·소프라노 목소리 기준의 대략값)
+  const FORMANTS = {
+    a: [[800, 1, 8], [1150, 0.5, 10], [2900, 0.12, 14]],
+    e: [[480, 1, 8], [1900, 0.35, 12], [2600, 0.15, 14]],
+    i: [[290, 1, 8], [2300, 0.25, 14], [3000, 0.15, 16]],
+    o: [[450, 1, 8], [800, 0.45, 10], [2830, 0.06, 14]],
+    u: [[325, 1, 8], [700, 0.25, 10], [2530, 0.05, 14]],
+    uh: [[600, 1, 8], [1150, 0.4, 10], [2700, 0.08, 14]],
+  };
+  // 한글 중성(모음) 21개 → 가까운 모음
+  const HANGUL_V = ['a', 'e', 'a', 'e', 'uh', 'e', 'uh', 'e', 'o', 'a', 'e', 'e', 'o', 'u', 'uh', 'e', 'i', 'u', 'u', 'i', 'i'];
+  // 한글 초성 19개: 소리 없는 ㅇ(11)은 자음 없음. ㅅ·ㅆ·ㅈ·ㅉ·ㅊ(9,10,12,13,14)는 '쉬' 소리
+  const HANGUL_C = ['k', 'k', 'n', 't', 't', 'r', 'm', 'p', 'p', 's', 's', '', 's', 's', 's', 'k', 't', 'p', 'h'];
+  function lyricSound(text, last) {
+    const t = (text || '').trim();
+    if (!t) return { vowel: last || 'a', consonant: '' }; // 가사 없는 음(늘이는 음)은 앞 모음으로 이어 부른다
+    const ch = t.codePointAt(0);
+    if (ch >= 0xac00 && ch <= 0xd7a3) {
+      const k = ch - 0xac00;
+      return { vowel: HANGUL_V[Math.floor((k % 588) / 28)], consonant: HANGUL_C[Math.floor(k / 588)] };
+    }
+    const low = t.toLowerCase();
+    const m = low.match(/[aeiouy]+/);
+    let vowel = 'a';
+    if (m) {
+      const v = m[0];
+      vowel = v === 'ee' || v === 'ea' || v === 'ie' || v[0] === 'i' || v[0] === 'y' ? 'i'
+        : v[0] === 'e' ? 'e'
+        : v === 'oo' || v === 'ou' ? 'u'
+        : v[0] === 'o' ? 'o'
+        : v[0] === 'u' ? 'uh' : 'a';
+    }
+    const c0 = low[0];
+    const consonant = /[sxzcfj]/.test(c0) || /^(sh|ch|th)/.test(low) ? 's' : /[bcdgkpqt]/.test(c0) ? 'k' : '';
+    return { vowel, consonant };
+  }
+
   /* ---------- 재생 엔진 ---------- */
   let sharedCtx = null;
+  // 오디오 세션은 웹뷰(WebKit)에 맡긴다: 마이크를 켜면 WebKit이 알아서 '재생+녹음'으로 바꾼다.
+  // (세션 종류를 직접 바꾸면 iOS에서 AudioContext가 'interrupted' 상태로 멈추는 경우가 있었다)
+  function micSession() { /* 예전 호환용 */ }
   function audioCtx() {
-    if (!sharedCtx) {
+    if (!sharedCtx || sharedCtx.state === 'closed') {
       const AC = window.AudioContext || window.webkitAudioContext;
       sharedCtx = new AC({ latencyHint: 'interactive' });
     }
-    if (sharedCtx.state === 'suspended') sharedCtx.resume();
+    // iOS는 'suspended' 말고 'interrupted'(전화·다른 앱·세션 변경 뒤) 상태도 있다. 둘 다 다시 깨운다.
+    if (sharedCtx.state !== 'running') sharedCtx.resume().catch(() => {});
     return sharedCtx;
+  }
+
+  /* ---------- <audio> 요소로 내보내기 ----------
+   * iOS(아이폰·아이패드)에서는 웹오디오(AudioContext)가 무음 스위치에 막히거나 멈춰 있는 경우가 있다.
+   * 그래서 소리를 미리 만들어(OfflineAudioContext) WAV로 바꾼 뒤 <audio>로 튼다.
+   * <audio>는 동영상 소리처럼 다뤄져서 무음 스위치와 상관없이 들린다. */
+  const IOS = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+  let elementMode = IOS;
+  function useElement() { return elementMode; }
+  function setElementMode(on) { elementMode = !!on; }
+  function wavBlob(chans, sr) {
+    const n = chans[0].length, nc = chans.length, bytes = 44 + n * nc * 2;
+    const buf = new ArrayBuffer(bytes), v = new DataView(buf);
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, bytes - 8, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, nc, true); v.setUint32(24, sr, true);
+    v.setUint32(28, sr * nc * 2, true); v.setUint16(32, nc * 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * nc * 2, true);
+    let o = 44;
+    for (let i = 0; i < n; i++) for (let c = 0; c < nc; c++) { const x = Math.max(-1, Math.min(1, chans[c][i])); v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true); o += 2; }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+  function bufferToWav(ab) {
+    const chans = [];
+    for (let c = 0; c < ab.numberOfChannels; c++) chans.push(ab.getChannelData(c));
+    return wavBlob(chans, ab.sampleRate);
+  }
+  let silentUrl = null;
+  class ElementOut {
+    constructor() {
+      this.el = typeof document !== 'undefined' ? document.createElement('audio') : null;
+      if (this.el) { this.el.setAttribute('playsinline', ''); this.el.preload = 'auto'; }
+      this.url = null;
+    }
+    // 사용자가 누른 순간에 한 번 틀어 두어야 (사파리) 나중에 코드로 틀 수 있다
+    prime() {
+      if (!this.el || this.primed) return;
+      try {
+        if (!silentUrl) silentUrl = URL.createObjectURL(wavBlob([new Float32Array(800)], 8000));
+        this.el.src = silentUrl;
+        const p = this.el.play();
+        if (p && p.catch) p.catch(() => {});
+        this.primed = true;
+      } catch (e) { /* 무시 */ }
+    }
+    async play(audioBuffer, loop) {
+      const url = URL.createObjectURL(bufferToWav(audioBuffer));
+      const old = this.url;
+      this.url = url;
+      this.el.loop = !!loop;
+      this.el.src = url;
+      try { await this.el.play(); } finally { if (old) URL.revokeObjectURL(old); }
+    }
+    pause() { if (this.el) this.el.pause(); }
+    get time() { return this.el ? this.el.currentTime : 0; }
+  }
+  // build(ctx, dest)로 소리를 만들어 seconds 길이로 렌더링한다
+  function renderSound(seconds, sr, build) {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const off = new OAC(1, Math.max(1, Math.ceil(seconds * sr)), sr);
+    build(off, off.destination);
+    return off.startRendering();
+  }
+  // 짧은 소리 (음표 고를 때, 메트로놈 미리 듣기)
+  const pool = [];
+  function playShort(seconds, build) {
+    if (!useElement()) { const ctx = audioCtx(); build(ctx, ctx.destination, ctx.currentTime); return; }
+    let out = pool.find((o) => o.el.paused || o.el.ended);
+    if (!out) { out = new ElementOut(); if (pool.length < 4) pool.push(out); }
+    out.prime();
+    renderSound(seconds, 32000, (ctx, dest) => build(ctx, dest, 0)).then((b) => out.play(b, false)).catch(() => {});
+  }
+
+  // 소리가 실제로 흐를 때까지 기다린다 (최대 1.5초)
+  async function readyCtx() {
+    const ctx = audioCtx();
+    if (ctx.state === 'running') return ctx;
+    try { await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* 무시 */ }
+    return ctx;
+  }
+  // 첫 터치 때 소리를 깨운다 (iOS는 사용자가 손을 댄 순간에만 소리를 켜 준다).
+  let unlocked = false;
+  function unlock() {
+    const ctx = audioCtx();
+    if (!unlocked) {
+      try {
+        const b = ctx.createBuffer(1, 1, ctx.sampleRate), src = ctx.createBufferSource();
+        src.buffer = b; src.connect(ctx.destination); src.start(0);
+      } catch (e) { /* 무시 */ }
+    }
+    if (ctx.state === 'running') unlocked = true;
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    ['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, () => { if (!unlocked || (sharedCtx && sharedCtx.state !== 'running')) unlock(); }, { capture: true, passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && sharedCtx && sharedCtx.state !== 'running') sharedCtx.resume().catch(() => {}); });
+  }
+  // 마이크 소리를 분석할 준비: 마이크를 켜고, 그 뒤에 만든 전용 AudioContext에 연결한다.
+  // (iOS에서는 마이크보다 먼저 만든 AudioContext로 마이크를 들으면 조용한 소리만 들어오는 경우가 있다)
+  async function openMic(fftSize, opts) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-mic-api');
+    micSession(true);
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }, opts || {}) });
+    } catch (e) { micSession(false); throw e; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC({ latencyHint: 'interactive' });
+    try { await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* 무시 */ }
+    const source = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = fftSize;
+    const mute = ctx.createGain();
+    mute.gain.value = 0; // 스피커로는 내보내지 않지만, 연결해 두어야 사파리가 계속 처리한다
+    source.connect(analyser);
+    analyser.connect(mute).connect(ctx.destination);
+    const close = () => {
+      try { source.disconnect(); analyser.disconnect(); } catch (e) { /* 무시 */ }
+      stream.getTracks().forEach((t) => t.stop());
+      ctx.close().catch(() => {});
+      micSession(false);
+    };
+    return { stream, ctx, source, analyser, close };
   }
 
   class Player {
     constructor() {
       this.tl = null;
       this.speed = 1;
-      this.metronome = false;
+      this._metro = false;
       this.playing = false;
       this.pos = 0;      // 다음에 울릴 step 번호
       this.onStep = null; // (index) => void
@@ -224,6 +393,7 @@
       this.loop = null;    // { start, end } step 번호 (end는 포함하지 않음)
       this.mix = { melody: 0.9, click: 0.7, chords: 0.6, bass: 0.7, drums: 0.5 };
       this.acc = { chords: false, bass: false, drums: false };
+      this.sing = false;  // 멜로디를 가사로 불러 준다 (합성 목소리)
       this._visual = [];
     }
     // 믹서: 소리 크기 { melody, click, chords, bass, drums } (0~1)와 반주 켜기 { chords, bass, drums }
@@ -232,6 +402,7 @@
       Object.assign(this.acc, acc || {});
       this.noteVol = this.mix.melody;
       this.clickVol = this.mix.click;
+      if (this.playing && this._mode === 'el') { clearTimeout(this._remix); this._remix = setTimeout(() => { if (this.playing) this.seek(this.pos); }, 250); return; }
       if (this.playing) {
         const now = this.ctx.currentTime;
         this.noteBus.gain.setTargetAtTime(this.mix.melody, now, 0.02);
@@ -247,6 +418,13 @@
       if (this.loop && (this.pos < this.loop.start || this.pos >= this.loop.end)) this.seek(this.loop.start);
       else if (this.playing) this.seek(this.pos);
     }
+    get metronome() { return this._metro; }
+    set metronome(v) {
+      v = !!v;
+      if (v === this._metro) return;
+      this._metro = v;
+      if (this.playing && this._mode === 'el') this.seek(this.pos); // 미리 만든 소리를 다시 만든다
+    }
     load(tl) {
       this.pause();
       this.tl = tl;
@@ -254,6 +432,7 @@
       this.loop = null;
     }
     setSpeed(speed) {
+      if (this.playing && this._mode === 'el') { this.speed = speed; this.seek(this.pos); return; }
       if (this.playing) this._reanchor();
       this.speed = speed;
     }
@@ -265,24 +444,39 @@
       this._anchorScore = this._scoreNow();
       this._anchorAudio = now;
     }
-    play() {
-      if (this.playing || !this.tl || !this.tl.steps.length) return;
-      this.ctx = audioCtx();
-      if (this.pos >= this.tl.steps.length) this.pos = 0;
-      this.bus = this.ctx.createGain();
+    _makeBuses(ctx, dest) {
+      this.bus = ctx.createGain();
       this.bus.gain.value = 0.9;
-      const comp = this.ctx.createDynamicsCompressor();
-      this.bus.connect(comp).connect(this.ctx.destination);
-      this.noteBus = this.ctx.createGain();
+      const comp = ctx.createDynamicsCompressor();
+      this.bus.connect(comp).connect(dest);
+      this.noteBus = ctx.createGain();
       this.noteBus.gain.value = this.noteVol;
       this.noteBus.connect(this.bus);
-      this.clickBus = this.ctx.createGain();
+      this.clickBus = ctx.createGain();
       this.clickBus.gain.value = this.clickVol * 2.2;
       this.clickBus.connect(this.bus);
-      const mk = (v) => { const g = this.ctx.createGain(); g.gain.value = v; g.connect(this.bus); return g; };
+      const mk = (v) => { const g = ctx.createGain(); g.gain.value = v; g.connect(this.bus); return g; };
       this.chordBus = mk(this.mix.chords);
       this.bassBus = mk(this.mix.bass * 1.2);
       this.drumBus = mk(this.mix.drums);
+    }
+    play() {
+      if (this.playing || !this.tl || !this.tl.steps.length) return;
+      if (useElement()) return this._playEl();
+      this._mode = 'live';
+      this.ctx = audioCtx();
+      if (this.pos >= this.tl.steps.length) this.pos = 0;
+      this._makeBuses(this.ctx, this.ctx.destination);
+      // 웹오디오가 깨어나지 않으면(iOS 등) <audio> 방식으로 바꿔서 다시 튼다
+      if (this.ctx.state !== 'running' && typeof document !== 'undefined') {
+        this._spare = this._spare || new ElementOut();
+        this._spare.prime();
+        const ctx = this.ctx;
+        clearTimeout(this._watch);
+        this._watch = setTimeout(() => {
+          if (this.playing && this._mode === 'live' && ctx.state !== 'running') { this.pause(); elementMode = true; this.play(); }
+        }, 900);
+      }
       this._anchorScore = this.tl.steps[this.pos].t;
       this._anchorAudio = this.ctx.currentTime + 0.1;
       this._next = this.pos;
@@ -306,6 +500,89 @@
       this._raf = requestAnimationFrame(frame);
       if (this.onState) this.onState(true);
     }
+    // <audio> 방식: 지금 자리부터 끝(또는 반복 구간 끝)까지 소리를 미리 만들어 튼다
+    _playEl() {
+      const tl = this.tl;
+      if (this.pos >= tl.steps.length) this.pos = 0;
+      this._mode = 'el';
+      this.out = this.out || this._spare || new ElementOut();
+      this.out.prime();
+      this.playing = true;
+      this._token = (this._token || 0) + 1;
+      const token = this._token;
+      if (this.onState) this.onState(true);
+      const lp = this.loop;
+      const endStep = lp ? Math.min(lp.end, tl.steps.length) : tl.steps.length;
+      const t1 = endStep < tl.steps.length ? tl.steps[endStep].t : tl.total;
+      const startSeg = async (a, loop) => {
+        const buf = await this._render(a, t1, loop);
+        if (token !== this._token || !this.playing) return;
+        this._seg = { a, loop };
+        await this.out.play(buf, loop);
+        if (token !== this._token) { this.out.pause(); return; }
+        this.out.el.onended = () => {
+          if (token !== this._token) return;
+          if (lp) { startSeg(tl.steps[lp.start].t, true).catch(fail); return; }
+          this.playing = false;
+          cancelAnimationFrame(this._raf);
+          this.pos = 0;
+          if (this.onState) this.onState(false);
+          if (this.onStep) this.onStep(-1);
+        };
+      };
+      const fail = (e) => {
+        console.warn('element playback failed', e);
+        if (token !== this._token) return;
+        this.playing = false;
+        if (this.onState) this.onState(false);
+        if (this.onError) this.onError(e);
+      };
+      startSeg(tl.steps[this.pos].t, false).catch(fail);
+      let last = -1;
+      const frame = () => {
+        if (!this.playing || token !== this._token) return;
+        const seg = this._seg;
+        if (seg && !this.out.el.paused) {
+          const t = seg.a + this.out.time * this.speed;
+          let i = this.pos;
+          if (i >= tl.steps.length || tl.steps[i].t > t + 1e-6) i = 0; // 반복해서 처음으로 돌아갔다
+          while (i + 1 < endStep && tl.steps[i + 1].t <= t + 1e-6) i++;
+          if (i !== last) { last = i; this.pos = i; if (this.onStep) this.onStep(i); }
+        }
+        this._raf = requestAnimationFrame(frame);
+      };
+      this._raf = requestAnimationFrame(frame);
+    }
+    // 악보 시간 a~b(초)를 소리로 만든다 (OfflineAudioContext)
+    _render(a, b, loop) {
+      const tl = this.tl, sr = 32000;
+      const dur = Math.max(0.2, (b - a) / this.speed + (loop ? 0 : 0.8));
+      const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const off = new OAC(1, Math.ceil(dur * sr), sr);
+      const saved = { ctx: this.ctx, bus: this.bus, noteBus: this.noteBus, clickBus: this.clickBus, chordBus: this.chordBus, bassBus: this.bassBus, drumBus: this.drumBus, noise: this._noise, ls: this._lastSing, lv: this._lastVowel };
+      this.ctx = off; this._noise = null; this._lastSing = null;
+      try {
+        this._makeBuses(off, off.destination);
+        const at = (t) => (t - a) / this.speed;
+        const eps = 1e-6;
+        tl.steps.forEach((s) => {
+          if (s.t < a - eps || s.t >= b - eps) return;
+          let top = null;
+          if (this.sing) s.notes.forEach((n) => { if (n.part === 0 && (!top || n.midi > top.midi)) top = n; });
+          s.notes.forEach((n) => {
+            const d = Math.min((n.len * s.spq) / this.speed, loop ? Math.max(0.06, at(b) - at(s.t)) : 1e9);
+            if (n === top) this._sing(n.midi, at(s.t), d, n.lyric); else this._voice(n.midi, at(s.t), d);
+          });
+        });
+        if (this.metronome) tl.ticks.forEach((k) => { if (k.t >= a - eps && k.t < b - eps) this._click(at(k.t), k.level); });
+        tl.acc.forEach((e) => { if (e.t >= a - eps && e.t < b - eps) this._accompany(e, at(e.t)); });
+      } finally {
+        this.ctx = saved.ctx; this.bus = saved.bus; this.noteBus = saved.noteBus; this.clickBus = saved.clickBus;
+        this.chordBus = saved.chordBus; this.bassBus = saved.bassBus; this.drumBus = saved.drumBus;
+        this._noise = saved.noise; this._lastSing = saved.ls; this._lastVowel = saved.lv;
+      }
+      return off.startRendering();
+    }
     _schedule() {
       const tl = this.tl;
       for (let guard = 0; guard < 4; guard++) {
@@ -317,7 +594,13 @@
         while (this._next < endStep && tl.steps[this._next].t < horizon) {
           const s = tl.steps[this._next];
           const when = at(s.t);
-          s.notes.forEach((n) => this._voice(n.midi, when, (n.len * s.spq) / this.speed));
+          let top = null;
+          if (this.sing) s.notes.forEach((n) => { if (n.part === 0 && (!top || n.midi > top.midi)) top = n; });
+          s.notes.forEach((n) => {
+            const dur = (n.len * s.spq) / this.speed;
+            if (n === top) this._sing(n.midi, when, dur, n.lyric);
+            else this._voice(n.midi, when, dur);
+          });
           this._visual.push({ i: this._next, at: when });
           this._next++;
         }
@@ -429,6 +712,62 @@
       o1.start(start); o2.start(start);
       o1.stop(end + 0.3); o2.stop(end + 0.3);
     }
+    // 노래하는 목소리: 톱니파 + 비브라토 → 모음 공명(포먼트) 필터 세 개. 가사 음절에서 모음을 골라 그 소리로 부른다.
+    _sing(midi, when, dur, lyric) {
+      const ctx = this.ctx;
+      const start = Math.max(when, ctx.currentTime);
+      const end = start + Math.max(0.08, dur);
+      const syl = lyricSound(lyric, this._lastVowel);
+      this._lastVowel = syl.vowel;
+      const F = FORMANTS[syl.vowel] || FORMANTS.a;
+      const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+      const shift = f0 > 500 ? 1.12 : 1; // 높은 음에서는 공명을 조금 올린다
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f0;
+      // 앞 음에서 미끄러지듯 이어 부르기 (레가토)
+      if (this._lastSing && Math.abs(this._lastSing.end - start) < 0.06 && !syl.consonant) {
+        o.frequency.setValueAtTime(this._lastSing.f, start);
+        o.frequency.exponentialRampToValueAtTime(f0, start + 0.07);
+      }
+      const vib = ctx.createOscillator(), vibAmt = ctx.createGain();
+      vib.frequency.value = 5.4;
+      vibAmt.gain.setValueAtTime(0, start);
+      if (dur > 0.35) vibAmt.gain.linearRampToValueAtTime(f0 * 0.012, Math.min(end, start + 0.45));
+      vib.connect(vibAmt).connect(o.frequency);
+      const out = ctx.createGain();
+      out.gain.setValueAtTime(0.0001, start);
+      out.gain.linearRampToValueAtTime(1, start + (syl.consonant ? 0.035 : 0.06));
+      out.gain.setTargetAtTime(0.0001, Math.max(start + 0.05, end - 0.05), 0.05);
+      F.forEach(([freq, gain, q]) => {
+        const bp = ctx.createBiquadFilter(), g = ctx.createGain();
+        bp.type = 'bandpass';
+        bp.frequency.value = freq * shift;
+        bp.Q.value = q;
+        g.gain.value = gain * 0.9;
+        o.connect(bp).connect(g).connect(out);
+      });
+      out.connect(this.noteBus);
+      o.start(start); vib.start(start);
+      o.stop(end + 0.3); vib.stop(end + 0.3);
+      // 자음: 짧은 숨소리(잡음)
+      if (syl.consonant) {
+        if (!this._noise || this._noise.sampleRate !== ctx.sampleRate) {
+          this._noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.25), ctx.sampleRate);
+          const d = this._noise.getChannelData(0);
+          for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        }
+        const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+        src.buffer = this._noise;
+        hp.type = 'bandpass'; hp.frequency.value = syl.consonant === 's' ? 6000 : 2500; hp.Q.value = 0.8;
+        const len = syl.consonant === 's' ? 0.09 : 0.04;
+        g.gain.setValueAtTime(syl.consonant === 's' ? 0.18 : 0.1, start);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + len);
+        src.connect(hp).connect(g).connect(this.noteBus);
+        src.start(start); src.stop(start + len + 0.02);
+      }
+      this._lastSing = { end, f: f0 };
+    }
     _click(when, level) {
       playClick(this.ctx, this.clickBus, when, level, this.clickSound, 0.8);
     }
@@ -437,6 +776,12 @@
       this.playing = false;
       clearInterval(this._timer);
       cancelAnimationFrame(this._raf);
+      if (this._mode === 'el') {
+        this._token++;
+        if (this.out) this.out.pause();
+        if (this.onState) this.onState(false);
+        return;
+      }
       const bus = this.bus;
       try {
         bus.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.015);
@@ -464,15 +809,16 @@
 
   // 고른 음을 짧게 들려준다 (음표를 옮길 때).
   function blip(midi, vol) {
-    const ctx = audioCtx();
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'triangle';
-    o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
-    g.gain.setValueAtTime(0.0001, ctx.currentTime);
-    g.gain.linearRampToValueAtTime(0.2 * (vol === undefined ? 1 : vol), ctx.currentTime + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
-    o.connect(g).connect(ctx.destination);
-    o.start(); o.stop(ctx.currentTime + 0.4);
+    playShort(0.45, (ctx, dest, t0) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.2 * (vol === undefined ? 1 : vol), t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.35);
+      o.connect(g).connect(dest);
+      o.start(t0); o.stop(t0 + 0.4);
+    });
   }
 
   /* ---------- 메트로놈 소리 ---------- */
@@ -536,12 +882,12 @@
   /* ---------- 튜너 ---------- */
 
   // YIN 방식 음정 검출. buf: Float32Array(시간 영역), 반환 { freq, clarity } 또는 null(소리가 약하거나 불분명).
-  function detectPitch(buf, sampleRate) {
+  function detectPitch(buf, sampleRate, gate) {
     const n = buf.length;
     let rms = 0;
     for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
     rms = Math.sqrt(rms / n);
-    if (rms < 0.008) return null;
+    if (rms < (gate || 0.008)) return null;
     const minLag = Math.floor(sampleRate / 2100);
     const maxLag = Math.min(Math.floor(sampleRate / 38), (n >> 1) - 1);
     const w = n - maxLag;
@@ -597,14 +943,9 @@
     }
     async start() {
       if (this.running) return;
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-mic-api');
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      const ctx = audioCtx();
-      this.ctx = ctx;
-      this.source = ctx.createMediaStreamSource(this.stream);
-      this.analyser = ctx.createAnalyser();
-      this.analyser.fftSize = 4096;
-      this.source.connect(this.analyser);
+      this.mic = await openMic(4096);
+      this.ctx = this.mic.ctx;
+      this.analyser = this.mic.analyser;
       this.buf = new Float32Array(this.analyser.fftSize);
       this.running = true;
       this._lastHit = 0;
@@ -618,7 +959,7 @@
     }
     _analyse() {
       this.analyser.getFloatTimeDomainData(this.buf);
-      const hit = detectPitch(this.buf, this.ctx.sampleRate);
+      const hit = detectPitch(this.buf, this.ctx.sampleRate, 0.003);
       const now = performance.now();
       if (hit && hit.freq > 38 && hit.freq < 2100) {
         this._recent.push(hit.freq);
@@ -636,8 +977,7 @@
       if (!this.running) return;
       this.running = false;
       cancelAnimationFrame(this._raf);
-      try { this.source.disconnect(); } catch (e) { /* 무시 */ }
-      this.stream.getTracks().forEach((t) => t.stop());
+      this.mic.close();
       if (this.onReading) this.onReading(null);
     }
   }
@@ -654,14 +994,9 @@
     }
     async start(tl, from) {
       if (this.running) return;
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-mic-api');
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      const ctx = audioCtx();
-      this.ctx = ctx;
-      this.source = ctx.createMediaStreamSource(this.stream);
-      this.analyser = ctx.createAnalyser();
-      this.analyser.fftSize = 2048;
-      this.source.connect(this.analyser);
+      this.mic = await openMic(2048);
+      this.ctx = this.mic.ctx;
+      this.analyser = this.mic.analyser;
       this.buf = new Float32Array(this.analyser.fftSize);
       this.tl = tl;
       this.pos = this._next(from - 1);
@@ -710,8 +1045,7 @@
       if (!this.running) return;
       this.running = false;
       clearInterval(this._timer);
-      try { this.source.disconnect(); } catch (e) { /* 무시 */ }
-      this.stream.getTracks().forEach((t) => t.stop());
+      this.mic.close();
     }
   }
 
@@ -722,6 +1056,20 @@
       const same = this.midi === midi;
       this.stop();
       if (same) return false;
+      if (useElement()) {
+        // 2초짜리 음을 만들어 되풀이한다 (2초는 정수 주기에 가깝게 맞춘다)
+        const f = midiToFreq(midi, a4), secs = Math.round(f * 2) / f;
+        const out = this.out || (this.out = new ElementOut());
+        out.prime();
+        this.midi = midi;
+        this.node = { el: true };
+        renderSound(secs, 32000, (ctx, dest) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = 'triangle'; o.frequency.value = f; g.gain.value = 0.22;
+          o.connect(g).connect(dest); o.start(0);
+        }).then((b) => { if (this.midi === midi) return out.play(b, true); }).catch(() => {});
+        return true;
+      }
       const ctx = audioCtx();
       const o = ctx.createOscillator();
       const g = ctx.createGain();
@@ -737,6 +1085,7 @@
     }
     stop() {
       if (!this.node) return;
+      if (this.node.el) { this.out.pause(); this.node = null; this.midi = null; return; }
       const { o, g, ctx } = this.node;
       g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03);
       o.stop(ctx.currentTime + 0.25);
@@ -745,5 +1094,22 @@
     }
   }
 
-  SA.audio = { audioCtx, blip, Follower, playClick, CLICK_SOUNDS, buildTimeline, buildAccompaniment, timelineToSong, Player, Tuner, RefTone, detectPitch, freqToNote, midiToFreq, NOTE_NAMES };
+  // 안내음 (녹음 전에 앞 마디·으뜸음을 들려줄 때): 부드러운 피아노 비슷한 소리
+  function cueTone(ctx, dest, midi, when, dur, vol) {
+    const f = 440 * Math.pow(2, (midi - 69) / 12);
+    const g = ctx.createGain(), o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
+    o1.type = 'triangle'; o1.frequency.value = f;
+    o2.type = 'sine'; o2.frequency.value = f * 2;
+    g2.gain.value = 0.22;
+    const peak = (vol || 0.3) * Math.min(1.4, Math.max(0.55, 330 / f + 0.4));
+    const start = Math.max(when, ctx.currentTime || 0), end = start + Math.max(0.08, dur);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(peak, start + 0.01);
+    g.gain.exponentialRampToValueAtTime(peak * 0.45, Math.max(start + 0.03, Math.min(end, start + 0.5)));
+    g.gain.setTargetAtTime(0.0001, end, 0.05);
+    o1.connect(g); o2.connect(g2).connect(g); g.connect(dest);
+    o1.start(start); o2.start(start); o1.stop(end + 0.4); o2.stop(end + 0.4);
+  }
+
+  SA.audio = { cueTone, audioCtx, readyCtx, openMic, micSession, useElement, setElementMode, ElementOut, renderSound, playShort, bufferToWav, wavBlob, IOS, blip, Follower, playClick, CLICK_SOUNDS, buildTimeline, buildAccompaniment, timelineToSong, Player, Tuner, RefTone, detectPitch, freqToNote, midiToFreq, NOTE_NAMES };
 })();

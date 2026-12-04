@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>/* 안경에서 열리면 안경 화면으로 보낸다: 작은 정사각형 화면이거나, 터치·마우스가 없는 기기(Neural Band 입력). ?phone 을 붙이면 그대로 */(function(){try{var q=location.search;if(/[?&]phone\b/.test(q)||/claude|anthropic/.test(location.hostname))return;var w=innerWidth,h=innerHeight,sw=screen.width,sh=screen.height,sq=function(a,b){return a>0&&a<=760&&b>0&&b<=760&&Math.abs(a-b)<=120;};var noPointer=window.matchMedia&&matchMedia("(any-pointer: none)").matches&&!(navigator.maxTouchPoints>0);if(/[?&]glasses\b/.test(q)||sq(w,h)||sq(sw,sh)||noPointer){location.replace('glasses/'+location.hash);}}catch(e){}})();</script><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#12201A"><meta name="apple-mobile-web-app-capable" content="yes"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><script>/* 안경에서 열리면 안경 화면으로 보낸다: 작은 정사각형 화면이거나, 터치·마우스가 없는 기기(Neural Band 입력). ?phone 을 붙이면 그대로 */(function(){try{var q=location.search;if(/[?&]phone\b/.test(q)||window.Capacitor||/claude|anthropic|^localhost$/.test(location.hostname)||!/^https?:$/.test(location.protocol))return;var w=innerWidth,h=innerHeight,sw=screen.width,sh=screen.height,sq=function(a,b){return a>0&&a<=760&&b>0&&b<=760&&Math.abs(a-b)<=120;};var noPointer=window.matchMedia&&matchMedia("(any-pointer: none)").matches&&!(navigator.maxTouchPoints>0);if(/[?&]glasses\b/.test(q)||sq(w,h)||sq(sw,sh)||noPointer){location.replace('glasses/'+location.hash);}}catch(e){}})();</script><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#12201A"><meta name="apple-mobile-web-app-capable" content="yes"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
 <title>Musicmory</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
@@ -111,6 +111,10 @@
   .titles { min-width: 0; flex: 1 1 240px; }
   .titles h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; }
   .titles p { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  #score-title { cursor: text; border-radius: 8px; }
+  #score-title::after { content: " ✎"; font-size: 0.7em; color: var(--muted); font-weight: 500; }
+  #score-title:hover { background: var(--surface-2); }
+  #title-input { width: 100%; font: inherit; font-size: 20px; font-weight: 700; padding: 2px 8px; border-radius: 8px; border: 2px solid var(--accent); background: var(--surface); color: var(--ink); }
   .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: 12px; font-weight: 600; margin-right: 6px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .menu-anchor { position: relative; }
@@ -143,6 +147,7 @@
   .inline input[type="text"] { width: 110px; }
   .create { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   .mixer { position: fixed; left: 0; right: 0; z-index: 8; bottom: 0; pointer-events: none; }
+  .mixer.kb .mixer-in { margin-bottom: 0; box-shadow: 0 -4px 18px rgba(0,0,0,0.18); }
   .mixer-in { pointer-events: auto; max-width: 460px; margin: 0 auto 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 14px; display: flex; flex-direction: column; gap: 10px; margin-left: max(var(--gutter-l), calc((100% - 460px) / 2)); margin-right: max(var(--gutter-r), calc((100% - 460px) / 2)); }
   .mixrow { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 10px; font-size: 13px; font-weight: 600; }
   .mixrow .chip { justify-self: start; }
@@ -164,7 +169,7 @@
   #ink { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
   #marks i { position: absolute; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; z-index: 2; }
   #marks i.ok { background: #1B8556; } #marks i.off { background: #C98A00; } #marks i.miss { background: #C2452B; }
-  #view-mode { min-height: 40px; font-weight: 600; font-size: 14px; }
+  #view-mode, #piano-style { min-height: 40px; font-weight: 600; font-size: 14px; }
   #panel-listen { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--head-h, 60px) + 6px); z-index: 6; box-shadow: var(--shadow); }
   #selbox { position: absolute; z-index: 3; border: 2px solid var(--playline); border-radius: 8px; background: var(--band); cursor: ns-resize; touch-action: none; }
   #inline-edit { position: absolute; z-index: 4; width: 120px; min-height: 30px; border-radius: 8px; border: 2px solid var(--playline); background: #fff; color: #111; padding: 0 6px; font-size: 14px; }
@@ -183,8 +188,49 @@
 
   .paper { position: relative; background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); padding: 8px 4px 16px; min-height: 240px; overflow: hidden; }
   .paper.drag { outline: 2px dashed var(--accent); outline-offset: -6px; }
+  .recs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .recs li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+  .recs .rn { flex: 1 1 160px; min-width: 0; }
+  .recs .rn b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .recs .rn small { color: var(--muted); }
+  .recs .btn { padding: 6px 10px; min-height: 0; }
+  #recs-audio, #hear-audio { width: 100%; margin-top: 8px; }
+  .live { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .live-now { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+  .live-now b { font-size: 28px; font-weight: 800; color: var(--accent); min-width: 64px; }
+  .live-now span:last-child { color: var(--muted); font-size: 13px; }
+  .live-dot { width: 12px; height: 12px; border-radius: 6px; background: #E5484D; animation: livepulse 1s ease-in-out infinite; }
+  @keyframes livepulse { 50% { opacity: 0.35; } }
+  .live-paper { min-height: 120px; padding: 4px 2px 8px; }
+  #live-sheet svg { display: block; }
+  /* 두 손가락으로 악보 확대·축소: 손가락을 움직이는 동안은 화면을 늘였다 줄였다 하고, 손을 떼면 그 크기로 다시 그린다 */
+  .paper { touch-action: pan-x pan-y; }
+  #paper.pinching > :not(#inline-edit) { transform-origin: var(--pinch-x, 50%) var(--pinch-y, 0); }
+  #paper.settle > #sheet { transition: opacity 120ms ease; }
+  /* 휴대폰에서 글자 칸을 누르면 화면이 저절로 커지지 않게 (iOS는 16px보다 작은 글자 칸에서 확대한다) */
+  @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
   #sheet { cursor: pointer; position: relative; z-index: 1; }
   #sheet svg { display: block; max-width: 100%; }
+  #sf-marks { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+  .sf-bar { position: absolute; border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+  .sf-bar.first { outline-width: 3px; }
+  .sf-bar.now { background: color-mix(in srgb, var(--accent) 26%, transparent); outline-color: var(--accent); }
+  .sf-in { gap: 6px; padding: 10px 12px; }
+  .sf-msg { margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
+  .sf-row { display: flex; align-items: center; gap: 8px; }
+  .sf-row label { display: flex; align-items: center; gap: 4px; font-size: 14px; }
+  .sf-row input { width: 52px; padding: 6px; }
+  .sf-now { font-size: 20px; font-weight: 800; color: var(--accent); min-width: 40px; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+  .sf-row .btn { padding: 8px 12px; white-space: nowrap; }
+  .sf-x { padding: 8px 10px !important; }
+  @media (max-height: 500px) {
+    #singfix .sf-in { flex-direction: row; align-items: center; max-width: 720px; margin-left: max(var(--gutter-l), calc((100% - 720px) / 2)); margin-right: max(var(--gutter-r), calc((100% - 720px) / 2)); padding: 6px 10px; }
+    #singfix .sf-msg { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #singfix .sf-row { flex: 0 0 auto; }
+  }
+  body.sf-open main { padding-bottom: calc(var(--dock-h, 160px) + var(--sf-h, 110px) + 24px) !important; }
+  #btn-singfix.rec svg { color: #e5484d; stroke: #e5484d; animation: sfpulse 1s ease-in-out infinite; }
+  @keyframes sfpulse { 50% { opacity: 0.35; } }
   #band { position: absolute; left: 0; right: 0; background: var(--band); pointer-events: none; transition: top 0.18s ease; }
   #playhead { position: absolute; width: 3px; margin-left: -1.5px; background: var(--playline); border-radius: 2px; box-shadow: 0 0 10px var(--band); pointer-events: none; z-index: 2; transition: left 0.07s linear, top 0.07s linear; }
   #sheet-status { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #5C665F; background: var(--paper); }
@@ -221,6 +267,7 @@
   .seg { display: flex; gap: 6px; }
   .seg button { flex: 1 1 0; min-height: 40px; border-radius: 12px; border: 1px solid var(--line); background: transparent; font-weight: 600; font-size: 14px; }
   .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  #diag-out { white-space: pre-wrap; font-size: 12px; line-height: 1.5; background: var(--surface-2); border-radius: 10px; padding: 8px 10px; margin: 6px 0 0; user-select: text; }
   .licenses summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); }
   .licenses ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
   .licenses b { color: var(--ink); font-weight: 600; }
@@ -296,6 +343,59 @@
     .stepper output { min-width: 50px; }
     .hud .chords { margin-left: 0; flex: 1 1 100%; }
   }
+  /* ===== 휴대폰: 악보를 크게. 위 정보는 한 줄씩, 아래 조작대는 얇게 ===== */
+  .vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 560px), (max-height: 500px) {
+    .top { position: static; }
+    .top-in { padding-block: 6px; gap: 8px; flex-wrap: nowrap; }
+    .brand { font-size: 0; gap: 0; margin-right: 0; }
+    .brand i { display: none; }
+    .tabs { order: 0; flex: 1 1 auto; min-width: 0; background: none; border: 0; padding: 0; }
+    .tabs a { flex: 1 1 0; padding: 6px 4px; font-size: 13px; }
+    .top .roundbtn { width: 34px; height: 34px; }
+    main { padding-top: 8px; padding-bottom: calc(var(--dock-h, 120px) + 16px); }
+    :root[data-layout="focus"] main { padding-bottom: calc(var(--dock-h, 120px) + 16px); }
+    .scorehead { position: relative; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .titles { flex: 1 1 100%; min-width: 0; }
+    .titles h1 { font-size: 16px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .titles p { display: none; }
+    .actions { position: static; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding-bottom: 2px; scrollbar-width: none; }
+    .actions::-webkit-scrollbar { display: none; }
+    .actions .menu-anchor { position: static; }
+    .actions .menu { left: 0; right: 0; width: auto; top: 100%; }
+    .actions .btn, #view-mode, #piano-style { min-height: 32px; padding: 0 10px; font-size: 13px; flex: none; border-radius: 10px; }
+    .hud { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 4px 8px; margin-bottom: 6px; scrollbar-width: none; }
+    .hud::-webkit-scrollbar { display: none; }
+    .hud > * { flex: none; }
+    .hud .big { font-size: 18px; }
+    .hud .chords { margin-left: 0; flex: none; }
+    .hud-pick { min-height: 30px; font-size: 14px; }
+    .stepper.slim output { min-width: 60px; font-size: 14px; }
+    .stepper button { min-height: 30px; }
+    .dock-in { gap: 4px 8px; padding-block: 4px 6px; }
+    .progress { gap: 6px; }
+    .controls { gap: 6px; flex: 1 1 260px; }
+    .tile { height: 38px; border-radius: 11px; }
+    .tile span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .play { width: 44px; height: 44px; box-shadow: none; }
+    .play svg { width: 20px; height: 20px; }
+    .secbar .chip { min-height: 28px; font-size: 12px; padding: 0 10px; }
+    .toast { bottom: calc(var(--dock-h, 120px) + 12px + env(safe-area-inset-bottom, 0px)); }
+  }
+  /* 가로 화면: 조작대를 한 줄로 */
+  @media (max-height: 500px) {
+    .dock-in { flex-wrap: nowrap; padding-block: 4px; }
+    .progress { flex: 1 1 160px; min-width: 120px; }
+    .progress #t-now, .progress #t-total { display: none; }
+    .controls { flex: none; }
+    .tile { width: 42px; flex: none; }
+    .secbar { flex: 0 1 auto; max-width: 34%; }
+    .hud .big { font-size: 16px; }
+    .scorehead { flex-wrap: nowrap; }
+    .titles { flex: 0 1 auto; max-width: 30%; }
+    .actions { flex: 1 1 auto; min-width: 0; }
+    .top-in { padding-block: 4px; }
+  }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } html { scroll-behavior: auto; } }
 </style>
 
@@ -321,13 +421,14 @@
   <section id="view-score">
     <div class="scorehead">
       <div class="titles">
-        <h1 id="score-title">Score</h1>
+        <h1 id="score-title" tabindex="0">Score</h1>
         <p id="score-meta"></p>
       </div>
       <div class="actions">
         <button class="btn primary" id="btn-open" type="button" data-i18n="open">Open score</button>
         <button class="btn" id="btn-edit" type="button" aria-pressed="false" data-i18n="edit">Edit</button>
         <button class="btn" id="btn-ink" type="button" aria-pressed="false" data-i18n="markup">Notes</button>
+        <button class="btn" id="btn-glasses" type="button" data-i18n="gl.short">👓 Glasses</button>
         <div class="menu-anchor">
           <button class="btn" id="btn-tools" type="button" aria-haspopup="true" aria-expanded="false" data-i18n="tools">Tools</button>
           <div class="menu" id="tools-menu" hidden>
@@ -350,6 +451,13 @@
           <option value="lead" data-i18n="view.lead">Lead sheet</option>
           <option value="piano" data-i18n="view.piano">+ Piano</option>
           <option value="tab" data-i18n="view.tab">+ Guitar TAB</option>
+        </select>
+        <select id="piano-style" data-i18n-label="pn.style" aria-label="Piano style" hidden>
+          <option value="auto" data-i18n="pn.auto">Auto arrangement</option>
+          <option value="ballad" data-i18n="pn.ballad">Ballad (flowing)</option>
+          <option value="pop" data-i18n="pn.pop">Pop (rhythmic)</option>
+          <option value="waltz" data-i18n="pn.waltz">Waltz (3/4)</option>
+          <option value="block" data-i18n="pn.block">Simple chords</option>
         </select>
       </div>
     </div>
@@ -386,7 +494,6 @@
       <div class="row">
         <select id="vo-type" data-i18n-label="vo.title"></select>
         <button class="btn primary" id="vo-apply" type="button" data-i18n="ly.apply">Apply</button>
-        <button class="btn quiet" type="button" data-close="panel-voice" data-i18n="close">Close</button>
       </div>
       <div class="row" id="vo-custom" hidden>
         <label class="inline"><span data-i18n="vo.name">Name</span><input type="text" id="vo-name" maxlength="24"></label>
@@ -396,6 +503,7 @@
       </div>
       <label class="check"><input type="checkbox" id="vo-auto"><span data-i18n="vo.auto"></span></label>
       <p class="hint" id="vo-result"></p>
+      <div class="row"><button class="btn quiet" type="button" data-close="panel-voice" data-i18n="close">Close</button></div>
     </div>
     <div class="panel" id="panel-edit" hidden>
       <p class="hint" id="ed-hint" data-i18n="ed.pick"></p>
@@ -487,12 +595,29 @@
           <label class="inline"><span data-i18n="cr.time">Time</span>
             <select id="rec-time"><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="2/4">2/4</option><option value="6/8">6/8</option></select>
           </label>
+          <label class="inline"><span data-i18n="cr.grid">Rhythm</span>
+            <select id="rec-grid"><option value="2" data-i18n="cr.grid8">♪ Eighth notes</option><option value="1" data-i18n="cr.grid16">♬ Sixteenth notes</option><option value="4" data-i18n="cr.grid4">♩ Quarter notes</option></select>
+          </label>
         </div>
+        <div class="row">
+          <label class="inline"><span data-i18n="cr.kind">Listen to</span>
+            <select id="rec-kind"><option value="voice" data-i18n="cr.kindVoice">My voice / instrument</option><option value="music" data-i18n="cr.kindMusic">Music playing nearby</option></select>
+          </label>
+          <label class="inline"><span data-i18n="cr.target">Put it in</span>
+            <select id="rec-target"><option value="new" data-i18n="cr.tNew">A new score</option><option value="append" data-i18n="cr.tAppend">The end of the open score</option><option value="replace" data-i18n="cr.tReplace">The open score, from bar…</option></select>
+          </label>
+          <label class="inline" id="rec-from-wrap" hidden><span data-i18n="cr.fromBar">Bar</span><input type="number" id="rec-from" min="1" value="1" inputmode="numeric" style="width:70px"></label>
+        </div>
+        <p class="hint" id="rec-target-note" hidden></p>
         <div class="row">
           <button class="btn primary" id="rec-toggle" type="button" data-i18n="cr.record">Record</button>
           <button class="btn" id="rec-file" type="button" data-i18n="cr.audioFile">Open audio file</button>
         </div>
         <p class="callout" id="sing-status" hidden></p>
+        <div class="live" id="live" hidden>
+          <div class="live-now"><span class="live-dot"></span><b id="live-note">–</b><span id="live-bar"></span></div>
+          <div class="paper live-paper"><div id="live-sheet"></div></div>
+        </div>
       </div>
       <div class="card">
         <h2 data-i18n="hr.title">Audio to score</h2>
@@ -513,6 +638,14 @@
         </div>
         <div class="row"><button class="btn primary" id="hear-pick" type="button" data-i18n="hr.pick">Choose audio file</button></div>
         <p class="callout" id="hear-status" hidden></p>
+        <audio id="hear-audio" controls playsinline hidden></audio>
+      </div>
+      <div class="card" id="recs-card">
+        <h2 data-i18n="rc.title">My recordings</h2>
+        <p class="hint" data-i18n="rc.hint"></p>
+        <ul class="recs" id="recs-list"></ul>
+        <p class="hint" id="recs-empty" data-i18n="rc.empty">No recordings yet.</p>
+        <audio id="recs-audio" controls playsinline hidden></audio>
       </div>
       <div class="card">
         <h2 data-i18n="cr.scanTitle">Scan a score (experimental)</h2>
@@ -632,6 +765,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l4 18H5z"/><path d="M12 16l5-9M7.500 14h9"/></svg>
         <span data-i18n="dock.metro">Metronome</span>
       </button>
+      <button class="tile" id="btn-singfix" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/></svg>
+        <span data-i18n="dock.sing">Sing</span>
+      </button>
       <button class="tile" id="btn-mixer" type="button" aria-pressed="false" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16M12 4v16M18 4v16"/><path d="M4 9h4M10 15h4M16 8h4"/></svg>
         <span data-i18n="dock.mixer">Mixer</span>
@@ -657,9 +794,23 @@
   </form>
 </div>
 
+<div class="mixer" id="singfix" hidden>
+  <div class="mixer-in sf-in">
+    <p class="sf-msg" id="sf-msg" aria-live="polite"></p>
+    <div class="sf-row">
+      <label><span data-i18n="sf.from">Bar</span><input type="number" id="sf-from" min="1" inputmode="numeric"></label>
+      <label><span>→</span><input type="number" id="sf-to" min="1" inputmode="numeric" data-i18n-label="sf.toHint"></label>
+      <b class="sf-now" id="sf-now"></b>
+      <button class="btn primary" id="sf-rec" type="button" data-i18n="sf.record">● Record here</button>
+      <button class="btn quiet sf-x" id="sf-close" type="button" data-i18n-label="close" aria-label="Close">✕</button>
+    </div>
+  </div>
+</div>
+
 <div class="mixer" id="mixer" hidden>
   <div class="mixer-in">
     <div class="mixrow"><span data-i18n="mix.melody">Melody</span><input type="range" id="mix-melody" min="0" max="100" step="1" data-i18n-label="mix.melody"></div>
+    <div class="mixrow"><button class="chip" id="acc-sing" type="button" aria-pressed="false" data-i18n="mix.sing">Sing lyrics</button><span class="hint" data-i18n="mix.singHint"></span></div>
     <div class="mixrow"><span data-i18n="mix.click">Metronome</span><input type="range" id="mix-click" min="0" max="100" step="1" data-i18n-label="mix.click"></div>
     <div class="mixrow"><span data-i18n="mix.sound">Click sound</span>
       <select id="click-sound">
@@ -700,6 +851,11 @@
     </div>
     <div class="field"><label for="my-name" data-i18n="set.name">My name</label><input type="text" id="my-name" maxlength="40" autocomplete="name"><span class="hint" data-i18n="set.nameHint" style="font-weight:400;letter-spacing:0"></span></div>
     <div class="field"><label for="lang" data-i18n="set.lang">Language</label><select id="lang"></select></div>
+    <div class="field"><span data-i18n="diag.title">Sound &amp; mic check</span>
+      <p class="hint" data-i18n="diag.hint" style="font-weight:400;letter-spacing:0"></p>
+      <div class="row"><button class="btn" id="diag-run" type="button" data-i18n="diag.run">Run check</button></div>
+      <pre id="diag-out" hidden></pre>
+    </div>
     <details class="field licenses">
       <summary data-i18n="lic.title">Open-source licenses</summary>
       <p class="hint" data-i18n="lic.intro">Musicmory uses the following open-source software.</p>

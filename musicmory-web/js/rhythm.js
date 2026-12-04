@@ -271,11 +271,15 @@
       // 녹음 지연·늘 조금 늦게(이르게) 부르는 버릇: 음 시작이 박 격자(8분음표, 6/8은 8분음표)에서 늘 같은 만큼 어긋나면 그만큼 옮긴다
       const sub = compound ? gridSpacing / 3 : gridSpacing / 2;
       // 그럴 법한 범위(-0.12초 ~ +0.3초, 사람·녹음은 대개 늦다) 안에서 음 시작들이 8분음표 격자에 가장 잘 맞는 어긋남을 찾는다
+      // 격자가 주기적이라 '8분음표 하나만큼 더 늦은' 답도 똑같이 잘 맞는다. 그래서 기대 지연을 함께 본다:
+      // 첫 음이 1마디 첫 박 근처(0.4초 안)에 나왔으면 그게 첫 박이다 (예비박을 듣고 첫 박에 들어가는 게 보통). 아니면 보통의 지연(0.15초).
+      const firstOn = notes.reduce((mn, n) => Math.min(mn, n.t), Infinity) - opts.grid.start;
+      const expect = firstOn > -0.15 && firstOn < Math.min(0.4, gridSpacing * 0.9) ? firstOn : 0.15;
       let delay = 0, bestFit = -Infinity;
-      if (notes.length >= 3) for (let d = -0.12; d <= Math.min(0.3, sub * 0.85); d += 0.005) {
+      if (notes.length >= 1) for (let d = -0.15; d <= 0.45; d += 0.005) {
         let fit = 0;
         notes.forEach((n) => { const x = (n.t - opts.grid.start - d) / sub; const r = (x - Math.round(x)) * sub; fit += Math.exp(-(r * r) / (2 * 0.035 * 0.035)) * (n.a || 0.7); });
-        fit -= 0.05 * Math.abs(d) * notes.length; // 같은 정도면 덜 옮기는 쪽
+        fit -= 0.12 * notes.length * Math.pow((d - expect) / 0.12, 2) * 0.5;
         if (fit > bestFit) { bestFit = fit; delay = d; }
       }
       const start = opts.grid.start + delay;
@@ -324,25 +328,43 @@
     if (barStart < 0) barStart = mod(phase, L);
     const unit = compound ? 6 : 16 / beatType; // 한 박 = 16분음표 몇 개
     const grid = compound ? COMPOUND_GRID : SIMPLE_GRID;
-    const toQ = (t) => {
+    // snap: 고른 박자 칸(16분음표 몇 개)에 바로 맞춘다 (메트로놈에 맞춰 부른 노래). 사람은 박보다 조금 늦게 들어가는 일이 많아
+    // 칸의 앞쪽 60%까지 늦게 들어간 음은 그 칸의 박으로 본다.
+    const snap = opts.snap || 0;
+    const toQ = (t, isStart) => {
       let k = B.length - 2;
       for (let i = 0; i + 1 < B.length; i++) if (t < B[i + 1]) { k = i; break; }
       const f = (t - B[k]) / (B[k + 1] - B[k]);
+      if (snap) {
+        const pos = (k - barStart + Math.max(-0.5, f)) * unit / snap;
+        // 끝: 다음 칸에 30% 넘게 들어가 울렸으면 그 칸까지 (숨 쉬느라 일찍 끊긴 음을 짧게 적지 않게)
+        return (isStart ? Math.round(pos - 0.1) : Math.ceil(pos - 0.3)) * snap;
+      }
       const g = quantizeFrac(Math.max(-0.5, f), grid);
       return Math.round((k - barStart + g) * unit);
     };
     let q = notes.map((n) => {
-      const start = toQ(n.t);
-      const end = toQ(n.t + n.d);
-      return { start, dur: Math.max(1, end - start), p: n.p, a: n.a };
+      const start = toQ(n.t, true);
+      const end = toQ(n.t + n.d, false);
+      return { start, dur: Math.max(snap || 1, end - start), p: n.p, a: n.a, t: n.t, e: n.t + n.d };
     }).filter((n) => n.start >= 0);
+    if (snap) { // 같은 칸에 두 음이 오면 더 긴(센) 음 하나만
+      q.sort((a, b) => a.start - b.start || (b.e - b.t) * (b.a || 1) - (a.e - a.t) * (a.a || 1));
+      q = q.filter((n, i) => i === 0 || n.start !== q[i - 1].start);
+    }
     if (opts.legato) { // 한 가락: 다음 음까지의 짧은 틈은 앞 음을 늘려 메운다
       q.sort((a, b) => a.start - b.start);
+      const beatSec = median(B.slice(1).map((b, i) => b - B[i])) || 0.6;
       for (let i = 0; i + 1 < q.length; i++) {
         const gap = q[i + 1].start - (q[i].start + q[i].dur);
-        if (q[i + 1].start > q[i].start && gap > 0 && gap <= unit / 2) q[i].dur = q[i + 1].start - q[i].start;
+        // 박자 칸에 맞춘 노래: 실제로 쉰 시간이 한 박의 ¾보다 짧으면 쉼표가 아니라 음을 늘린 것 (숨, 자음)
+        // (칸 = 고른 박자 칸. 칸의 60%보다 짧은 쉼은 음에 넣고, 그보다 길게 쉬면 쉼표)
+        const fill = snap ? q[i + 1].t - q[i].e < Math.max(0.12, 0.6 * (snap / unit) * beatSec) : gap <= unit / 2;
+        if (q[i + 1].start > q[i].start && gap > 0 && fill) q[i].dur = q[i + 1].start - q[i].start;
+        if (q[i].start + q[i].dur > q[i + 1].start) q[i].dur = Math.max(snap || 1, q[i + 1].start - q[i].start);
       }
     }
+    q.forEach((n) => { delete n.t; delete n.e; });
     const ibis = B.slice(barStart).slice(1).map((b, i) => b - B[barStart + i]);
     const ibi = median(ibis) || ibi0;
     const bpm = opts.bpm ? Math.round(opts.bpm) : Math.round((60 / ibi) * (compound ? 1.5 : 4 / beatType)); // 직접 넣은 빠르기는 그대로

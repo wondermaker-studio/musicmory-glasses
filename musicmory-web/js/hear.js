@@ -310,7 +310,7 @@
         n.t < m.t + m.d + 0.15 && m.t < n.t + n.d + 0.15));
     }
     // 박·마디 맞추기 (빠르기가 흔들려도, 못갖춘마디로 시작해도). 박자를 안 고르면 직접 판단한다.
-    const al = SA.rhythm.align(notes, { out: opts.out, bpm: opts.bpm, beats: opts.beats, beatType: opts.beatType, grid: opts.grid, legato: mode === 'melody' });
+    const al = SA.rhythm.align(notes, { out: opts.out, bpm: opts.bpm, beats: opts.beats, beatType: opts.beatType, grid: opts.grid, snap: opts.grid ? opts.snap : 0, legato: mode === 'melody' });
     const q = al.q, bpm = al.bpm, beats = al.beats, beatType = al.beatType;
     if (!q.length) throw new Error('err.noNotesHeard');
     const measureLen = al.measureLen;
@@ -329,7 +329,7 @@
       const events = handEvents(q.filter((n) => n.p >= 60), 1, 4).concat(handEvents(q.filter((n) => n.p < 60), 2, 3));
       parts = [{ name: 'Piano', staves: 2, events, harmonies }];
     } else {
-      const melody = fillGaps(mode === 'melody' ? handEvents(q, 1, 1).map((e) => Object.assign(e, { pitches: [e.pitches[e.pitches.length - 1]], staff: undefined })) : skyline(q), unit / 2);
+      const melody = fillGaps(mode === 'melody' ? handEvents(q, 1, 1).map((e) => Object.assign(e, { pitches: [e.pitches[e.pitches.length - 1]], staff: undefined })) : skyline(q), opts.grid && opts.snap ? 0 : unit / 2); // 박자 칸에 맞춘 노래는 이미 쉼표/음을 정했다
       const avg = melody.reduce((s, e) => s + e.pitches[0], 0) / Math.max(1, melody.length);
       const harmonies = mode === 'lead' ? detectChords(q, key, measureLen, total) : [];
       parts = [{ name: '', clef: avg < 54 ? 'F' : 'G', events: melody, harmonies }];

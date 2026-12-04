@@ -203,5 +203,53 @@
     }
   }
 
-  SA.store = { init };
+  /* ---------- 녹음한 소리 보관 (이 기기 안, IndexedDB) ---------- */
+  let recDbP = null;
+  function recDb() {
+    if (!recDbP) {
+      recDbP = new Promise((resolve, reject) => {
+        const req = indexedDB.open('musicmory-recordings', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('recs', { keyPath: 'id' });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      recDbP.catch(() => { recDbP = null; });
+    }
+    return recDbP;
+  }
+  async function recTx(mode, fn) {
+    const db = await recDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('recs', mode);
+      const r = fn(tx.objectStore('recs'));
+      tx.oncomplete = () => resolve(r && 'result' in r ? r.result : undefined);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+  const recordings = {
+    // 사파리 옛 버전은 Blob을 그대로 못 담기도 해서 바이트로 담는다
+    async add(rec) {
+      const buf = await rec.blob.arrayBuffer();
+      const item = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: rec.name, date: Date.now(), seconds: rec.seconds || 0, kind: rec.kind || 'voice', opts: rec.opts || null, type: rec.blob.type || 'audio/mp4', buf };
+      await recTx('readwrite', (s) => s.put(item));
+      return item.id;
+    },
+    async list() {
+      const all = (await recTx('readonly', (s) => s.getAll())) || [];
+      return all.map((r) => ({ id: r.id, name: r.name, date: r.date, seconds: r.seconds, kind: r.kind, size: r.buf ? r.buf.byteLength : 0 })).sort((a, b) => b.date - a.date);
+    },
+    async get(id) {
+      const r = await recTx('readonly', (s) => s.get(id));
+      if (!r) return null;
+      return Object.assign({}, r, { blob: new Blob([r.buf], { type: r.type }) });
+    },
+    async rename(id, name) {
+      const r = await recTx('readonly', (s) => s.get(id));
+      if (r) { r.name = name; await recTx('readwrite', (s) => s.put(r)); }
+    },
+    remove(id) { return recTx('readwrite', (s) => s.delete(id)); },
+  };
+
+  SA.store = { init, recordings };
 })();
