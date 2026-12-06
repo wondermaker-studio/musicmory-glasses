@@ -312,19 +312,45 @@
 
   // 같은 자리에서 시작하는 음 중 가장 높은 음을 멜로디로 잡는다. 앞 멜로디 음이 울리는 동안 시작한 훨씬 낮은 음(안쪽 성부)은 건너뛴다.
   function skyline(q) {
-    const byStart = new Map();
-    q.forEach((n) => { if (n.p >= 48) { const g = byStart.get(n.start); if (!g || n.p > g.p) byStart.set(n.start, n); } });
+    const byStart = new Map(), count = new Map();
+    q.forEach((n) => { count.set(n.start, (count.get(n.start) || 0) + 1); if (n.p >= 48) { const g = byStart.get(n.start); if (!g || n.p > g.p) byStart.set(n.start, n); } });
+    // 여러 음이 함께 시작한 자리(반주 화음)의 맨 윗음이면서 약하다
+    const accomp = (n, ref) => (count.get(n.start) || 0) >= 3 && (n.a || 0) < (ref.a || 0) * 0.75;
     const starts = Array.from(byStart.keys()).sort((a, b) => a - b);
     const out = [];
     starts.forEach((s) => {
       const n = byStart.get(s);
       const last = out[out.length - 1];
       if (last && last.start + last.dur > s + 1 && n.p < last.pitches[0] - 4) return; // (16분음표 하나 정도 겹치는 울림 꼬리는 봐준다)
-      out.push({ start: s, dur: n.dur, pitches: [n.p] });
+      out.push({ start: s, dur: n.dur, pitches: [n.p], n });
     });
-    return out;
+    // 바로 다음 칸(16분음표 하나 안)에 더 높고 센 음이 시작하면, 이 음은 가락이 아니라 반주 화음 맨 윗음이다
+    // (노래가 박보다 조금 늦게 들어올 때 그 박의 반주 화음이 먼저 잡힌다). 그 뒤로도 길게 울리는 음도 반주다
+    return out.filter((e, i) => {
+      const nx = out[i + 1];
+      if (!nx || nx.start - e.start > 1 || nx.pitches[0] < e.pitches[0] + 3) return true;
+      return !(e.start + e.dur >= nx.start + 3 || accomp(e.n, nx.n));
+    }).map((e) => ({ start: e.start, dur: e.dur, pitches: e.pitches }));
   }
 
+  // 가락에서 한 음만 옥타브 위로 튀었다가 돌아오면 (잔향·폰 마이크에서 목소리의 둘째 배음을 잡은 것) 한 옥타브 내린다.
+  // 진짜 옥타브 도약은 보통 그 근처에 머물거나 차례로 내려오므로, 앞뒤 음이 모두 멀리 아래이고 옥타브 아래가 앞뒤와 잘 맞을 때만.
+  function despike(ev, gapMax) {
+    const sung = ev.filter((e) => e.pitches && e.pitches.length);
+    const P = (e) => e.pitches[0];
+    // 한 음 또는 이어진 두 음이 앞뒤보다 한꺼번에 높이 튀었는지 본다
+    for (let len = 1; len <= 2; len++) {
+      for (let i = 1; i + len < sung.length; i++) {
+        const a = sung[i - 1], first = sung[i], last = sung[i + len - 1], b = sung[i + len];
+        if (first.start - (a.start + a.dur) > gapMax || b.start - (last.start + last.dur) > gapMax) continue;
+        const run = sung.slice(i, i + len);
+        if (P(first) - P(a) < 7 || P(last) - P(b) < 7 || run.some((e) => P(e) - Math.max(P(a), P(b)) < 3)) continue;
+        const pa = P(a), pb = P(b), lf = P(first) - 12, ll = P(last) - 12;
+        if (Math.abs(lf - pa) <= 5 && Math.abs(ll - pb) <= 5 && Math.abs(lf - pa) + Math.abs(ll - pb) <= P(first) - pa + P(last) - pb - 10) run.forEach((e) => { e.pitches = [P(e) - 12]; });
+      }
+    }
+    return ev;
+  }
   // 한 손의 음들을 같은 자리끼리 묶어 화음으로 만든다.
   function handEvents(q, staff, maxNotes) {
     const by = new Map();
@@ -357,6 +383,7 @@
     const al = SA.rhythm.align(notes, { out: opts.out, bpm: opts.bpm, beats: opts.beats, beatType: opts.beatType, grid: opts.grid, snap: opts.grid ? opts.snap : 0, legato: mode === 'melody' });
     const q = al.q, bpm = al.bpm, beats = al.beats, beatType = al.beatType;
     if (!q.length) throw new Error('err.noNotesHeard');
+    notesToModel.lastQ = q;
     const measureLen = al.measureLen;
     const unit = al.compound ? 6 : 16 / beatType;
     // 마지막 음이 시작한 마디에서 끝낸다 (길게 울리는 꼬리 때문에 빈 마디가 생기지 않게)
@@ -373,7 +400,7 @@
       const events = handEvents(q.filter((n) => n.p >= 60), 1, 4).concat(handEvents(q.filter((n) => n.p < 60), 2, 3));
       parts = [{ name: 'Piano', staves: 2, events, harmonies }];
     } else {
-      const melody = fillGaps(mode === 'melody' ? handEvents(q, 1, 1).map((e) => Object.assign(e, { pitches: [e.pitches[e.pitches.length - 1]], staff: undefined })) : skyline(q), opts.grid && opts.snap ? 0 : unit / 2); // 박자 칸에 맞춘 노래는 이미 쉼표/음을 정했다
+      const melody = despike(fillGaps(mode === 'melody' ? handEvents(q, 1, 1).map((e) => Object.assign(e, { pitches: [e.pitches[e.pitches.length - 1]], staff: undefined })) : skyline(q), opts.grid && opts.snap ? 0 : unit / 2), measureLen / 2); // 박자 칸에 맞춘 노래는 이미 쉼표/음을 정했다
       const avg = melody.reduce((s, e) => s + e.pitches[0], 0) / Math.max(1, melody.length);
       const harmonies = mode === 'lead' ? detectChords(q, key, measureLen, total) : [];
       parts = [{ name: '', clef: avg < 54 ? 'F' : 'G', events: melody, harmonies }];
@@ -539,5 +566,5 @@
     }
   }
 
-  SA.hear = { Stream, setMergePeak: (v) => { MERGE_PEAK = v; }, percussive, fillGaps, decode, runModel, get lastOutput() { return lastOutput; }, transcribe, loadModel, detectNotes, dropOvertones, mergeRepeats, notesToModel, detectChords, skyline, chooseMode, texture };
+  SA.hear = { Stream, setMergePeak: (v) => { MERGE_PEAK = v; }, percussive, fillGaps, decode, runModel, get lastOutput() { return lastOutput; }, transcribe, loadModel, detectNotes, dropOvertones, mergeRepeats, notesToModel, detectChords, skyline, despike, chooseMode, texture };
 })();

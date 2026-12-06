@@ -96,6 +96,10 @@
   .btn:hover { border-color: var(--muted); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+  .btn.back { background: var(--accent-soft); border-color: transparent; color: var(--ink); font-weight: 800; font-size: 15px; min-height: 44px; padding: 0 16px 0 10px; gap: 4px; }
+  .btn.back::before { content: ""; width: 10px; height: 10px; border: solid currentColor; border-width: 0 0 3px 3px; transform: rotate(45deg); margin: 0 4px 0 6px; }
+  .edge-back { position: fixed; left: 0; top: 50%; z-index: 60; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transform: translateX(-48px); box-shadow: var(--shadow); }
+  .edge-back::before { content: ""; width: 11px; height: 11px; border: solid currentColor; border-width: 0 0 3px 3px; transform: rotate(45deg); margin-left: 5px; }
   .btn.danger { color: var(--warn); }
   .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
   .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
@@ -195,6 +199,9 @@
   .recs .rn small { color: var(--muted); }
   .recs .btn { padding: 6px 10px; min-height: 0; }
   #recs-audio, #hear-audio { width: 100%; margin-top: 8px; }
+  .redo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .redo-name { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+  .redo .hint { width: 100%; margin: 0; }
   .live { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
   .live-now { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
   .live-now b { font-size: 28px; font-weight: 800; color: var(--accent); min-width: 64px; }
@@ -339,6 +346,9 @@
   .cs-line.chordonly .cs-ly { display: none; }
   .cs-line.chordonly .cs-seg { margin-right: 0.5em; }
   .cs-gap { height: 0.7em; }
+  .cs-line.beats .cs-ly { color: var(--muted, #6b7a73); font-size: 0.78em; letter-spacing: 0.04em; }
+  .cs-order { margin: 0 0 10px; font-size: 0.78em; color: #47605a; }
+  .cs-order b { color: #2F5A4C; margin-right: 6px; font-size: 0.85em; letter-spacing: 0.05em; text-transform: uppercase; }
   .cs-parts { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--head-h, 60px)); z-index: 5; display: flex; gap: 6px; overflow-x: auto; padding: 6px 2px; margin: -4px 0; background: var(--bg); scrollbar-width: none; }
   .cs-parts::-webkit-scrollbar { display: none; }
   .cs-parts .chip { flex: none; min-height: 32px; padding: 0 10px; }
@@ -346,6 +356,13 @@
   .cs-sec { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--head-h, 60px) + 52px); }
   .cs-short { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,0.22); font-size: 0.9em; letter-spacing: 0; }
   .cs-body.tap .cs-ly i { font-style: normal; cursor: pointer; border-radius: 3px; }
+  .cs-body.tap .cs-ly i { padding: 6px 0; }
+  .cs-body.tap .cs-ly i.sel { background: rgba(23,121,90,0.2); }
+  .cs-body.tap .cs-ly i.on { background: #17795A; color: #fff; border-radius: 4px; }
+  .cs-body.tap .cs-line { margin-bottom: 0.9em; }
+  .cp-row .chip.slot { display: inline-flex; align-items: center; justify-content: center; flex-direction: column; min-width: 36px; min-height: 46px; padding: 2px 8px; line-height: 1.1; font-size: 18px; font-weight: 700; }
+  .cp-row .chip.slot small { font-size: 11px; color: #17795A; font-weight: 800; }
+  .cp-row .chip.slot[aria-pressed="true"] small { color: inherit; }
   .cs-body.tap .cs-ly i:hover, .cs-body.tap .cs-ly i:active { background: rgba(23,121,90,0.18); }
   .cs-body.tap .cs-line { border-bottom: 1px dashed rgba(0,0,0,0.08); padding-bottom: 2px; }
   .cs-body.tap .cs-ch[data-chord] { cursor: pointer; text-decoration: underline dotted; }
@@ -360,6 +377,12 @@
   .cp-row:empty { display: none; }
   .cp-row .chip { min-height: 34px; min-width: 40px; padding: 0 9px; }
   .cp-row .lab { width: 100%; font-size: 11px; color: var(--muted); }
+  .cp-row.one { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; align-items: center; }
+  .cp-row.one::-webkit-scrollbar { display: none; }
+  .cp-row.one .lab { width: auto; flex: none; min-width: 34px; }
+  .cp-row.one .chip { flex: none; }
+  #cp-word { color: var(--muted); font-weight: 600; font-size: 14px; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.picking main { padding-bottom: 60vh; }
   .cp-act { justify-content: flex-end; }
   .stacks { width: 100%; box-sizing: border-box; list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 12px; }
   .stacks li { position: relative; }
@@ -725,6 +748,11 @@
         <div class="row"><button class="btn primary" id="hear-pick" type="button" data-i18n="hr.pick">Choose audio file</button></div>
         <p class="callout" id="hear-status" hidden></p>
         <audio id="hear-audio" controls playsinline hidden></audio>
+        <div class="redo" id="hear-redo-row" hidden>
+          <button class="btn" id="hear-redo" type="button"><span aria-hidden="true">↻</span> <span data-i18n="hr.redo">Write again</span></button>
+          <span class="redo-name" id="hear-redo-name"></span>
+          <p class="hint" id="hear-redo-hint" data-i18n="hr.redoHint" hidden></p>
+        </div>
       </div>
       <div class="card" id="ls-card">
         <h2 data-i18n="ls.title">Lyrics &amp; chords sheet</h2>
@@ -803,7 +831,7 @@
   <section id="view-chords" hidden>
     <div class="cs-wrap">
       <div class="cs-head">
-        <button class="btn quiet" id="cs-back" type="button" data-i18n="lib.back">‹ Library</button>
+        <button class="btn back" id="cs-back" type="button" data-i18n="lib.back">‹ Library</button>
         <div class="cs-titles"><h1 id="cs-title"></h1><p id="cs-meta"></p></div>
       </div>
       <div class="cs-tools">
@@ -865,13 +893,14 @@
   <div class="cp" id="cs-pick" hidden role="dialog" aria-labelledby="cp-title">
     <div class="cp-in">
       <div class="cp-top">
-        <strong id="cp-title" data-i18n="ls.pickTitle">Chord</strong>
+        <strong id="cp-title" data-i18n="ls.pickTitle">Chord</strong><span id="cp-word"></span>
         <input id="cp-text" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" inputmode="text">
       </div>
-      <div class="cp-row" id="cp-recent"></div>
-      <div class="cp-row" id="cp-root"></div>
-      <div class="cp-row" id="cp-qual"></div>
-      <div class="cp-row" id="cp-bass"></div>
+      <div class="cp-row one" id="cp-where"></div>
+      <div class="cp-row one" id="cp-recent"></div>
+      <div class="cp-row one" id="cp-root"></div>
+      <div class="cp-row one" id="cp-qual"></div>
+      <div class="cp-row one" id="cp-bass"></div>
       <div class="row cp-act">
         <button class="btn primary" id="cp-ok" type="button" data-i18n="ls.put">Put chord</button>
         <button class="btn" id="cp-del" type="button" data-i18n="ls.remove">Remove</button>
@@ -917,19 +946,19 @@
         </ul>
       </div>
       <div id="lib-scores" class="lib" hidden>
-        <div class="row"><button class="btn quiet lib-back" type="button" data-i18n="lib.back">‹ Library</button></div>
+        <div class="row"><button class="btn back lib-back" type="button" data-i18n="lib.back">‹ Library</button></div>
         <h2 data-i18n="lib.fScores">Scores</h2>
         <ul class="liblist" id="lib-list" hidden></ul>
         <p class="empty" id="lib-empty" data-i18n="lib.empty"></p>
       </div>
       <div id="lib-leads" class="lib" hidden>
-        <div class="row"><button class="btn quiet lib-back" type="button" data-i18n="lib.back">‹ Library</button><button class="btn" id="lib-leads-new" type="button" data-i18n="ls.new">Write a new one</button></div>
+        <div class="row"><button class="btn back lib-back" type="button" data-i18n="lib.back">‹ Library</button><button class="btn" id="lib-leads-new" type="button" data-i18n="ls.new">Write a new one</button></div>
         <h2 data-i18n="lib.fLeads">Lyrics &amp; chords</h2>
         <ul class="liblist" id="lead-list" hidden></ul>
         <p class="empty" id="lead-empty" data-i18n="lib.leadsEmpty"></p>
       </div>
       <div id="lib-shared" class="lib" hidden>
-        <div class="row"><button class="btn quiet lib-back" type="button" data-i18n="lib.back">‹ Library</button></div>
+        <div class="row"><button class="btn back lib-back" type="button" data-i18n="lib.back">‹ Library</button></div>
         <div id="shared-wrap" hidden>
           <h2 data-i18n="lib.shared">Shared scores</h2>
           <p class="hint" data-i18n="lib.sharedHint"></p>
@@ -938,7 +967,7 @@
         <p class="empty" id="shared-empty" data-i18n="lib.sharedEmpty" hidden></p>
       </div>
       <div id="lib-recs" class="lib" hidden>
-        <div class="row"><button class="btn quiet lib-back" id="lib-recs-back" type="button" data-i18n="lib.back">‹ Library</button></div>
+        <div class="row"><button class="btn back lib-back" id="lib-recs-back" type="button" data-i18n="lib.back">‹ Library</button></div>
         <h2 data-i18n="rc.title">My recordings</h2>
         <p class="hint" data-i18n="rc.hint"></p>
         <div class="days" id="recs-list"></div>
@@ -948,6 +977,7 @@
     </div>
   </section>
 </main>
+<div class="edge-back" id="edge-back" aria-hidden="true"></div>
 
 <div class="dock" id="transport">
   <div class="wrap dock-in">

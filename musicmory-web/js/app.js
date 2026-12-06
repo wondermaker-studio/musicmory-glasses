@@ -1637,12 +1637,14 @@
   // 오디오 파일(피아노, 노래, 밴드 곡) → 악보. mode: 'auto' | 'lead' | 'piano' | 'melody'
   // 듣는 동안 그 파일을 틀어 준다 (함께 들으면서 확인)
   let hearing = false;
-  async function hearFile(file, mode) {
+  let hearLast = null; // 마지막으로 악보로 만든 파일 (설정을 바꿔 다시 쓰기용)
+  async function hearFile(file, mode, redo) {
     if (hearing) return;
     hearing = true;
     location.hash = '#create';
     const au = $('hear-audio');
-    try {
+    $('hear-redo-row').hidden = true;
+    if (!redo) try {
       if (au.dataset.url) URL.revokeObjectURL(au.dataset.url);
       au.dataset.url = URL.createObjectURL(file);
       au.src = au.dataset.url;
@@ -1657,7 +1659,15 @@
         mode: mode || $('hear-mode').value, bpm: bpm >= 40 && bpm <= 220 ? bpm : 0, beats, beatType,
         title: (file.name || '').replace(/\.[^.]+$/, '') || undefined,
       }, (st, p) => status('hear-status', st === 'model' ? 'hr.loading' : st === 'listen' ? 'hr.listening' : 'hr.writing', { p }));
-      await deliverModel(res.model, null, { harmonize: res.mode === 'melody' });
+      if (redo && hearLast && hearLast.id && state.id === hearLast.id && state.xml) {
+        // 다시 쓰기: 방금 만든 악보를 새 결과로 바꾼다 (되돌리기로 앞의 결과로 돌아갈 수 있다)
+        let xml = core.modelToMusicXml(res.model);
+        if (res.mode === 'melody') { try { xml = tools.harmonize(xml, 'triads'); } catch (e) { /* 코드 없이 */ } }
+        await applyXml(xml, { generated: true });
+        showScore();
+        await flushSync();
+      } else await deliverModel(res.model, null, { harmonize: res.mode === 'melody' });
+      hearLast = { file, id: state.id };
       status('hear-status', '');
       toast(t('hr.done', { what: t('hr.' + res.mode), n: res.notes, bpm: res.bpm, time: res.beats + '/' + res.beatType }) + (res.clipped ? ' ' + t('hr.clipped') : ''), 6000);
     } catch (e) {
@@ -1665,7 +1675,17 @@
       hearFail('hear-status', e);
     } finally {
       hearing = false;
+      hearRedoShow(false);
     }
+  }
+  // 파일을 넣은 뒤 결과·빠르기·박자를 바꾸면 "다시 쓰기"를 눈에 띄게
+  function hearRedoShow(changed) {
+    const row = $('hear-redo-row');
+    row.hidden = !hearLast;
+    if (!hearLast) return;
+    $('hear-redo-name').textContent = hearLast.file.name || '';
+    $('hear-redo').classList.toggle('primary', !!changed);
+    $('hear-redo-hint').hidden = !changed;
   }
 
   /* ---------- 내 녹음 목록: 듣기, 다시 악보로, 파일로 저장, 지우기 ---------- */
@@ -2106,6 +2126,8 @@
     if (meta.artist) bits.push(meta.artist);
     if (key) bits.push(t('ls.keyIs', { k: leadsheet.transposeKey(key, r.transpose) }) + (r.transpose ? ' (' + t('ls.orig', { k: key }) + ')' : ''));
     if (meta.capo) bits.push('Capo ' + meta.capo);
+    if (meta.tempo) bits.push('♩=' + meta.tempo);
+    if (meta.time) bits.push(meta.time);
     $('cs-meta').textContent = bits.join(' · ');
     $('cs-key').textContent = r.transpose ? (r.transpose > 0 ? '+' : '') + r.transpose + (key ? ' · ' + leadsheet.transposeKey(key, r.transpose) : '') : key || '0';
     const body = $('cs-body');
@@ -2201,7 +2223,6 @@
     const r = cs.rec;
     cs.pick = target;
     const flats = chordsFlats();
-    const shown = target.chord ? leadsheet.transposeChord(target.chord, r.transpose, flats) : '';
     // 최근(이 곡에서 쓴) 코드
     const rec = $('cp-recent');
     rec.textContent = '';
@@ -2220,17 +2241,67 @@
     cpRow('cp-root', t('ls.root'), CP_ROOTS, (v) => { const c = cur(); cpSet(v + c.qual + (c.bass ? '/' + c.bass : '')); });
     cpRow('cp-qual', t('ls.quality'), CP_QUALS, (v) => { const c = cur(); if (c.root) cpSet(c.root + v + (c.bass ? '/' + c.bass : '')); }, (v) => v || 'maj');
     cpRow('cp-bass', t('ls.bass'), [''].concat(CP_ROOTS), (v) => { const c = cur(); if (c.root) cpSet(c.root + c.qual + (v ? '/' + v : '')); }, (v) => (v ? '/' + v : '–'));
-    cpSet(shown);
-    $('cp-del').hidden = !target.chord;
+    // 고른 낱말: 글자(음절)마다 칸 — 코드가 붙을 자리를 고른다
+    const where = $('cp-where');
+    where.textContent = '';
+    if (target.slots) {
+      const lab = document.createElement('span'); lab.className = 'lab'; lab.textContent = t('ls.where'); where.appendChild(lab);
+      target.slots.forEach((sl, k) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'chip slot'; b.dataset.k = String(k);
+        const sm = document.createElement('small');
+        sm.textContent = sl.chord ? leadsheet.transposeChord(sl.chord, r.transpose, flats) : '\u00a0';
+        b.appendChild(sm);
+        b.appendChild(document.createTextNode(sl.ch));
+        b.addEventListener('click', () => cpSlot(k, true));
+        where.appendChild(b);
+      });
+      cpSlot(target.pos, false);
+    } else {
+      cpSet(target.chord ? leadsheet.transposeChord(target.chord, r.transpose, flats) : '');
+      $('cp-del').hidden = !target.chord;
+    }
+    $('cp-word').textContent = target.slots ? '“' + target.slots.map((x) => x.ch).join('') + '”' : '';
     $('cs-pick').hidden = false;
+    document.body.classList.add('picking');
+    // 고른 낱말이 아래 판에 가리지 않게
+    requestAnimationFrame(() => {
+      const el = document.querySelector('#cs-body i.on') || document.querySelector('#cs-body i.sel');
+      if (!el) return;
+      const top = $('cs-pick').querySelector('.cp-in').getBoundingClientRect().top;
+      const rc = el.getBoundingClientRect();
+      if (rc.bottom > top - 16) window.scrollBy({ top: rc.bottom - top + 60, behavior: 'smooth' });
+      else if (rc.top < 90) window.scrollBy({ top: rc.top - 120, behavior: 'smooth' });
+    });
   }
-  function closeChordPicker() { $('cs-pick').hidden = true; cs.pick = null; }
+  // 낱말 안에서 코드 자리 고르기
+  function cpSlot(k, user) {
+    const p = cs.pick;
+    if (!p || !p.slots) return;
+    p.pos = k;
+    const sl = p.slots[k];
+    $('cp-where').querySelectorAll('.chip.slot').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === String(k) ? 'true' : 'false'));
+    document.querySelectorAll('#cs-body i.on').forEach((i) => i.classList.remove('on'));
+    if (sl.el) sl.el.classList.add('on');
+    const flats = chordsFlats();
+    // 그 자리에 코드가 있으면 그 코드를, 없으면 지금 고른 코드를 그대로 둔다
+    if (sl.chord) cpSet(leadsheet.transposeChord(sl.chord, cs.rec.transpose, flats));
+    else if (!user) cpSet('');
+    $('cp-del').hidden = !sl.chord;
+  }
+  function closeChordPicker() {
+    $('cs-pick').hidden = true;
+    cs.pick = null;
+    document.body.classList.remove('picking');
+    document.querySelectorAll('#cs-body i.sel, #cs-body i.on').forEach((i) => i.classList.remove('sel', 'on'));
+  }
   function chordPickApply(chord) {
     const r = cs.rec, p = cs.pick;
     if (!r || !p) return;
+    const t0 = p.slots ? Object.assign({ l: p.l }, p.slots[p.pos]) : p;
     // 화면에 보이는 조(조옮김한 것)로 고른 코드를 원래 조로 되돌려 저장한다
     const orig = chord ? leadsheet.transposeChord(chord, -r.transpose, leadsheet.prefersFlats(leadsheet.parse(r.text).meta.key || leadsheet.guessKey(r.text), 0, r.text)) : '';
-    r.text = p.chord !== undefined && p.at !== undefined ? leadsheet.replaceChord(r.text, p.l, p.at, p.len, orig) : leadsheet.setChordAt(r.text, p.l, p.c, orig);
+    r.text = t0.chord && t0.at !== undefined ? leadsheet.replaceChord(r.text, t0.l, t0.at, t0.len, orig) : leadsheet.setChordAt(r.text, t0.l, t0.c, orig);
     closeChordPicker();
     const y = window.scrollY;
     renderChords();
@@ -2244,19 +2315,36 @@
     if (!leadsheet.isChord(v)) { toast(t('ls.badChord', { c: v }), 3500); return; }
     chordPickApply(v);
   }
+  // 낱말 하나를 고른다: 그 낱말의 글자들을 칸으로 (코드가 이미 있는 글자는 그 코드와 함께)
+  function chordsPickWord(el) {
+    const l = el.dataset.l, w = el.dataset.w;
+    const line = el.closest('.cs-line');
+    const els = Array.from(line.querySelectorAll('i[data-w="' + w + '"]')).filter((i) => i.dataset.l === l);
+    if (!els.length) return;
+    closeChordPicker();
+    els.forEach((i) => i.classList.add('sel'));
+    const slots = els.map((i) => ({ el: i, ch: i.textContent, c: +i.dataset.c, chord: i.dataset.chord, at: i.dataset.at !== undefined ? +i.dataset.at : undefined, len: i.dataset.len !== undefined ? +i.dataset.len : undefined }));
+    // 처음 자리: 누른 글자에 코드가 있으면 거기, 아니면 낱말에 있는 첫 코드, 없으면 첫 글자
+    let pos = els.indexOf(el);
+    if (!slots[pos].chord) { const k = slots.findIndex((x) => x.chord); pos = k >= 0 ? k : 0; }
+    openChordPicker({ l: +l, slots, pos });
+  }
   function chordsBodyClick(e) {
     if (!cs.tap) return;
     const ch = e.target.closest('.cs-ch[data-chord]');
-    if (ch) return openChordPicker({ l: +ch.dataset.l, at: +ch.dataset.at, len: +ch.dataset.len, chord: ch.dataset.chord });
-    const el = e.target.closest('i[data-c], .cs-add');
-    if (el) {
-      // 그 글자에 이미 코드가 붙어 있으면 바꾸기로
-      const seg = el.closest('.cs-seg');
-      const c0 = seg && seg.querySelector('.cs-ch[data-chord]');
-      const first = seg && seg.querySelector('i[data-c]');
-      if (c0 && first === el) return openChordPicker({ l: +c0.dataset.l, at: +c0.dataset.at, len: +c0.dataset.len, chord: c0.dataset.chord });
-      openChordPicker({ l: +el.dataset.l, c: +el.dataset.c });
+    if (ch) {
+      // 코드를 누르면 그 아래 낱말을 고르고 그 코드 자리로
+      const i = ch.closest('.cs-seg').querySelector('i[data-w]');
+      if (i && i.dataset.chord) return chordsPickWord(i);
+      return openChordPicker({ l: +ch.dataset.l, at: +ch.dataset.at, len: +ch.dataset.len, chord: ch.dataset.chord });
     }
+    const add = e.target.closest('.cs-add');
+    if (add) { closeChordPicker(); return openChordPicker({ l: +add.dataset.l, c: +add.dataset.c }); }
+    let el = e.target.closest('i[data-c]');
+    if (!el) return;
+    // 띄어쓰기를 눌렀으면 바로 앞 낱말로
+    if (!el.dataset.w) { let p = el.previousElementSibling; if (!p) { const ps = el.closest('.cs-seg').previousElementSibling; p = ps && ps.querySelector('.cs-ly i:last-child'); } while (p && !p.dataset.w) p = p.previousElementSibling; if (!p) return; el = p; }
+    chordsPickWord(el);
   }
   // 새로 쓰기: 빈 틀로 시작해 편집 화면을 연다
   async function newLeadSheet() {
@@ -2324,7 +2412,9 @@
     if (open) { $('cs-text').value = cs.rec.text; $('cs-text').focus(); }
   }
   async function chordsSaveEdit() {
-    cs.rec.text = $('cs-text').value.replace(/\s+$/, '') + '\n';
+    const fx = leadsheet.fromChordRows($('cs-text').value);
+    cs.rec.text = fx.text.replace(/\s+$/, '') + '\n';
+    if (fx.n) toast(t('ls.moved', { n: fx.n }), 3500);
     chordsEdit(false);
     renderChords();
     await saveChords(true);
@@ -3018,6 +3108,8 @@
     if (name !== 'score') { player.pause(); toggleMixer(false); toggleSecPanel(false); stopListen(); }
     if (name !== 'score' && sf.open) openSingFix(false);
     if (name !== 'create' && recorder.active && !sf.rec) abortRecording();
+    if (name !== 'create') { const au = $('hear-audio'); if (!au.paused) au.pause(); }
+    if (name !== 'library') { const au = $('recs-audio'); if (!au.paused) au.pause(); }
     if (name === 'create') syncRecTarget();
     if (name === 'library') refreshRecs();
     else if (libFolder) openFolder(null);
@@ -3326,10 +3418,12 @@
     $('rec-file').addEventListener('click', () => $('file-audio').click());
     $('file-audio').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) singToScore(f, undefined, recTarget()); });
     $('hear-pick').addEventListener('click', () => $('file-hear').click());
+    $('hear-redo').addEventListener('click', () => { if (hearLast) hearFile(hearLast.file, undefined, true); });
+    ['hear-mode', 'hear-bpm', 'hear-time'].forEach((id) => { $(id).addEventListener('change', () => hearRedoShow(true)); $(id).addEventListener('input', () => hearRedoShow(true)); });
     $('file-hear').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) hearFile(f); });
     $('ls-pick').addEventListener('click', () => $('file-lead').click());
     $('file-lead').addEventListener('change', (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; if (fs.length) leadFiles(fs); });
-    $('cs-back').addEventListener('click', () => { location.hash = '#library'; });
+    $('cs-back').addEventListener('click', () => { location.hash = '#library'; openFolder('leads'); });
     $('cs-down').addEventListener('click', () => chordsTranspose(-1));
     $('cs-up').addEventListener('click', () => chordsTranspose(1));
     $('cs-small').addEventListener('click', () => chordsSize(-2));
@@ -3501,8 +3595,55 @@
     vv.addEventListener('scroll', place);
   })();
 
+  /* ---------- 뒤로: 화면 왼쪽 끝에서 오른쪽으로 밀기 ---------- */
+  function goBack() {
+    const view = location.hash.slice(1);
+    if (!$('cs-pick').hidden) { closeChordPicker(); return true; }
+    if (view === 'chords') { if (!$('cs-edit').hidden) { chordsEdit(false); return true; } location.hash = '#library'; openFolder('leads'); return true; }
+    if (view === 'library' && libFolder) { openFolder(null); return true; }
+    if (history.length > 1) { history.back(); return true; }
+    return false;
+  }
+  (function edgeSwipe() {
+    const ind = $('edge-back');
+    let sw = null;
+    document.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) { sw = null; return; }
+      const t0 = e.touches[0];
+      // 왼쪽 끝 24px 안에서 시작한 손가락만 (악보 위 펜 쓰기 중에는 쓰지 않는다)
+      if (t0.clientX > 24 || (ink.tool && location.hash.slice(1) === "score")) { sw = null; return; }
+      sw = { x: t0.clientX, y: t0.clientY, dx: 0, on: false };
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (!sw) return;
+      const t1 = e.touches[0];
+      sw.dx = t1.clientX - sw.x;
+      const dy = Math.abs(t1.clientY - sw.y);
+      if (!sw.on && dy > 30 && dy > sw.dx) { sw = null; ind.style.opacity = '0'; return; }
+      if (sw.dx > 12) sw.on = true;
+      if (sw.on) {
+        const k = Math.min(1, sw.dx / 90);
+        ind.style.transition = 'none';
+        ind.style.top = t1.clientY + 'px';
+        ind.style.opacity = String(k);
+        ind.style.transform = 'translateX(' + (-48 + k * 64) + 'px) scale(' + (0.7 + 0.3 * k) + ')';
+      }
+    }, { passive: true });
+    const end = () => {
+      if (!sw) return;
+      const go = sw.on && sw.dx > 80;
+      sw = null;
+      ind.style.transition = 'opacity .2s, transform .2s';
+      ind.style.opacity = '0';
+      ind.style.transform = 'translateX(-48px)';
+      if (go) goBack();
+    };
+    document.addEventListener('touchend', end);
+    document.addEventListener('touchcancel', () => { sw = null; ind.style.opacity = '0'; });
+  })();
+
   window.SA.app = {
-    get polyStream() { return poly && poly.S; }, get chordSheet() { return cs.rec; }, leadFiles, openChords, state, prefs, player, tuner, glassesLink, ink, follower, hearFile, removeClicks, get listenStats() { return listenStats; }, applyXml, singToScore, scanFile, importFile, importFiles, exportData, makeExport, openScore, flushSync, keyNow,
+    get polyStream() { return poly && poly.S; }, get chordSheet() { return cs.rec; }, leadFiles, openChords, state, prefs, player, tuner, glassesLink, ink, follower, hearFile, removeClicks, goBack, get listenStats() { return listenStats; }, applyXml, singToScore, scanFile, importFile, importFiles, exportData, makeExport, openScore, flushSync, keyNow,
     transcribeSung, barBox: (n) => barBoxes().get(n), get singFix() { return { open: sf.open, from: sf.from, to: sf.to, rec: !!sf.rec, bar: sf.rec ? sf.rec.bar : 0 }; },
     get timeline() { return tl; }, get osmd() { return osmd; }, get step() { return step; }, get backend() { return backend; },
   };

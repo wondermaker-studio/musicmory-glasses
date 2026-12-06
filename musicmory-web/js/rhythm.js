@@ -96,7 +96,7 @@
 
   // 빠르기 후보(찾은 값, 두 배, 절반) 중에서 고른다: 자기상관 × 흔한 빠르기 × 멜로디 음 간격과 맞는 정도.
   // (왼손이 8분음표로 계속 움직이는 곡에서 박을 8분음표로 잘못 잡는 일을 막는다)
-  function choosePeriod(O, fps, center, hint) {
+  function choosePeriod(O, fps, center, hint, ioi) {
     const base = estimatePeriod(O, fps, center);
     const n = O.length;
     const acAt = (L) => {
@@ -111,6 +111,8 @@
       if (sec < 0.28 || sec > 1.6) return;
       let sc = acAt(L) * Math.exp(-0.5 * Math.pow(Math.log2(sec / center) / 0.9, 2));
       if (hint) sc *= 1 + 0.8 * Math.exp(-0.5 * Math.pow(Math.log2(sec / hint) / 0.35, 2));
+      // 음 사이 간격(중앙값)이 박의 ¼ 남짓이면 (거의 다 16분음표) 그 빠르기는 절반으로 잘못 잡았을 가능성이 크다
+      if (ioi && ioi / sec < 0.3) sc *= 0.85;
       if (sc > bestS) { bestS = sc; best = L; }
     });
     return best;
@@ -231,6 +233,14 @@
 
   /* 전체: notes [{ t, d, p, a }] → { q: [{ start, dur, p, a }] (16분음표 단위, 0 = 첫 마디 첫 박), bpm, beats, beatType, measureLen }
    * opts: { out (모델 출력), bpm (알면), beats, beatType (모르면 0 → 자동), legato (한 가락이면 다음 음까지 잇기) } */
+  // 음 시작 사이 간격의 중앙값 (초). 같은 때(0.05초 안) 시작한 음은 하나로 본다
+  function ioiMedian(notes) {
+    const on = notes.map((n) => n.t).sort((a, b) => a - b);
+    const m = [];
+    on.forEach((t) => { if (!m.length || t - m[m.length - 1] > 0.05) m.push(t); });
+    const d = m.slice(1).map((t, i) => t - m[i]).filter((x) => x < 2);
+    return d.length >= 8 ? median(d) : 0;
+  }
   function align(notes, opts) {
     opts = opts || {};
     const env = opts.out ? envelopeFromModel(opts.out) : envelopeFromNotes(notes);
@@ -253,7 +263,7 @@
       else if (compound) { // 6/8: 박 = 8분음표 셋. 너무 짧으면(16분음표를 잡은 경우) 두 배로
         period = 3 * tat.T;
         if (period / env.fps < 0.5) period *= 2;
-      } else period = choosePeriod(O, env.fps, center, hint);
+      } else period = choosePeriod(O, env.fps, center, hint, ioiMedian(notes));
       let frames = trackBeats(O, period);
       // 두 번째 따라가기: 첫 결과에서 빠진 박·겹친 박을 고치고, 자리마다 빠르기를 다르게 해서 다시 따라간다
       if (frames.length >= 6) {

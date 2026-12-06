@@ -8,7 +8,7 @@
   const SA = window.SA;
   const core = SA.core, tools = SA.tools, audio = SA.audio;
   const $ = (id) => document.getElementById(id);
-  const VERSION = 'glasses v5';
+  const VERSION = 'glasses v6';
 
   /* ---------- 글자 (영어 기본, 한국어) ---------- */
   const TXT = {
