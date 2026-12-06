@@ -237,8 +237,10 @@
         this.analyser.fftSize = 2048;
         const mute = this.ctx.createGain();
         mute.gain.value = 0;
-        this.ctx.createMediaStreamSource(this.stream).connect(this.analyser);
+        this.src = this.ctx.createMediaStreamSource(this.stream);
+        this.src.connect(this.analyser);
         this.analyser.connect(mute).connect(this.ctx.destination);
+        this.mute = mute;
       } catch (e) { this.analyser = null; }
       this.chunks = [];
       this.rec = new MediaRecorder(this.stream);
@@ -247,7 +249,25 @@
       this.startedAt = performance.now(); // 녹음이 시작된 시각 (메트로놈·실시간 악보와 맞추려고)
       this.active = true;
     }
+    // 마이크 소리를 그대로 받아 본다: fn(Float32Array, sampleRate). 실시간으로 여러 음을 들으려고.
+    tap(fn) {
+      if (!this.ctx || !this.src || !this.ctx.createScriptProcessor) return false;
+      this.untap();
+      const node = this.ctx.createScriptProcessor(4096, 1, 1);
+      node.onaudioprocess = (e) => { if (this.active) fn(e.inputBuffer.getChannelData(0).slice(), this.ctx.sampleRate); };
+      this.src.connect(node);
+      node.connect(this.mute);
+      this.tapNode = node;
+      return true;
+    }
+    untap() {
+      if (!this.tapNode) return;
+      try { this.src.disconnect(this.tapNode); this.tapNode.disconnect(); } catch (e) { /* 이미 끊김 */ }
+      this.tapNode.onaudioprocess = null;
+      this.tapNode = null;
+    }
     stop() {
+      this.untap();
       return new Promise((resolve) => {
         if (!this.active) return resolve(null);
         this.rec.onstop = () => {

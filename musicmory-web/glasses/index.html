@@ -64,6 +64,27 @@
   .rec-title { font-size: 26px; font-weight: 800; }
   .rec-time { font-size: 40px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; min-height: 48px; }
   .rec-hint { font-size: 18px; color: var(--dim); line-height: 1.4; white-space: pre-line; }
+  /* 가사·코드 악보 */
+  #cs { position: absolute; inset: 0; overflow: hidden; }
+  #parts { position: absolute; left: 0; right: 44px; bottom: 0; display: flex; gap: 4px; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 16px; z-index: 3; }
+  #parts span { flex: none; padding: 0 5px; border: 1px solid var(--faint); border-radius: 6px; color: var(--dim); cursor: pointer; }
+  #parts span.vis { color: var(--fg); }
+  #parts span.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  #parts.picking { font-size: 15px; line-height: 20px; }
+  #parts span.sel { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 800; }
+  #cs .cs-short { margin-right: 0.45em; padding: 0 5px; border-radius: 5px; background: var(--accent); color: #000; }
+  #cs h3.flash .cs-short { background: #000; color: var(--accent); }
+  #cs h3.flash { background: var(--accent); color: #000; }
+  #cs-in { position: absolute; left: 0; right: 0; top: 0; font-size: var(--cs-size, 26px); line-height: 1.25; }
+  #cs h3 { display: inline-block; margin: 2px 0 6px; padding: 2px 10px; border-radius: 10px; border: 2px solid var(--accent); color: var(--accent); font-size: 0.62em; letter-spacing: 0.04em; text-transform: uppercase; }
+  .cs-line { display: flex; flex-wrap: wrap; align-items: flex-end; margin: 0 0 0.35em; }
+  .cs-seg { display: inline-flex; flex-direction: column; }
+  .cs-ch { min-height: 1.1em; padding-right: 0.35em; color: var(--accent2); font-weight: 800; font-size: 0.86em; white-space: pre; }
+  .cs-ly { white-space: pre; color: var(--fg); }
+  .cs-line.nochord .cs-ch { display: none; }
+  .cs-line.chordonly .cs-ly { display: none; }
+  .cs-line.chordonly .cs-seg { margin-right: 0.5em; }
+  .cs-gap { height: 0.5em; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -84,6 +105,8 @@
       <div class="lv-row now"><div class="lv-chords" id="lv-chords"></div><div class="lv-words" id="lv-words"></div></div>
       <div class="lv-row next"><div class="lv-chords" id="lv-chords2"></div><div class="lv-words" id="lv-words2"></div></div>
     </div>
+    <div id="cs" hidden><div id="cs-in"></div></div>
+    <div id="parts" hidden></div>
     <div id="pageno"></div>
     <div id="loading">Musicmory</div>
   </div>
@@ -105,6 +128,7 @@
 <script src="../js/listen.js"></script>
 <script src="../js/rhythm.js"></script>
 <script src="../js/hear.js"></script>
+<script src="../js/leadsheet.js"></script>
 <script src="glasses.js"></script>
 </body>
 </html>

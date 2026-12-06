@@ -636,23 +636,23 @@
   Object.assign(es, { 'lic.title': 'Licencias de código abierto', 'lic.intro': 'Musicmory usa el siguiente software de código abierto.' });
 
   /* ---------- 안경으로 보내기 ---------- */
-  Object.assign(en, { 'gl.short': '👓 Glasses', 'tool.glasses': 'Send to glasses…', 'gl.title': 'Send to glasses',
+  Object.assign(en, { 'poly.notes': '{n} notes', 'poly.loading': 'Getting ready to listen…', 'poly.slow': 'This device is slow: live view skips some parts. The finished score uses everything.', 'gl.short': '👓 Glasses', 'tool.glasses': 'Send to glasses…', 'gl.title': 'Send to glasses',
     'gl.hint': 'Opens this score on Meta Ray-Ban Display. The glasses keep every song you send, so you only do this once per song.',
     'gl.step1': 'Copy the link below.', 'gl.step2': 'In the Meta AI app: Web Apps → Add (or edit Musicmory) → paste the link → Save.', 'gl.step3': 'Open Musicmory on the glasses. Swipe ◀ ▶ for sections, pinch to play, swipe ▲ for the menu.',
     'gl.copy': 'Copy link', 'gl.preview': 'Preview', 'gl.copied': 'Link copied. Paste it in the Meta AI app.', 'gl.size': 'Link size: {n} KB', 'gl.noZip': 'This browser cannot make the link. Try Chrome.' });
-  Object.assign(ko, { 'gl.short': '👓 안경', 'tool.glasses': '안경으로 보내기…', 'gl.title': '안경으로 보내기',
+  Object.assign(ko, { 'poly.notes': '음표 {n}개', 'poly.loading': '들을 준비 중…', 'poly.slow': '이 기기가 느려 실시간 화면은 일부를 건너뛰어요. 완성 악보는 전부 듣고 만듭니다.', 'gl.short': '👓 안경', 'tool.glasses': '안경으로 보내기…', 'gl.title': '안경으로 보내기',
     'gl.hint': '이 악보를 Meta Ray-Ban Display에서 엽니다. 안경은 보낸 곡을 모두 기억하니, 곡마다 한 번만 하면 됩니다.',
     'gl.step1': '아래 링크를 복사하세요.', 'gl.step2': 'Meta AI 앱: Web Apps → 추가(또는 Musicmory 수정) → 링크 붙여넣기 → Save.', 'gl.step3': '안경에서 Musicmory를 여세요. ◀ ▶ 스와이프는 구간 이동, 집기는 재생, ▲ 스와이프는 메뉴입니다.',
     'gl.copy': '링크 복사', 'gl.preview': '미리 보기', 'gl.copied': '링크를 복사했어요. Meta AI 앱에 붙여 넣으세요.', 'gl.size': '링크 크기: {n} KB', 'gl.noZip': '이 브라우저에서는 링크를 만들 수 없어요. Chrome으로 해 보세요.' });
-  Object.assign(zh, { 'gl.short': '👓 眼镜', 'tool.glasses': '发送到眼镜…', 'gl.title': '发送到眼镜',
+  Object.assign(zh, { 'poly.notes': '{n} 个音符', 'poly.loading': '准备中…', 'poly.slow': '设备较慢，实时画面会跳过部分内容。完成的乐谱会使用全部录音。', 'gl.short': '👓 眼镜', 'tool.glasses': '发送到眼镜…', 'gl.title': '发送到眼镜',
     'gl.hint': '在 Meta Ray-Ban Display 上打开这份乐谱。眼镜会记住你发送的每首歌，每首只需发送一次。',
     'gl.step1': '复制下面的链接。', 'gl.step2': '在 Meta AI 应用中：Web Apps → 添加（或编辑 Musicmory）→ 粘贴链接 → Save。', 'gl.step3': '在眼镜上打开 Musicmory。左右滑动切换段落，捏合播放，上滑打开菜单。',
     'gl.copy': '复制链接', 'gl.preview': '预览', 'gl.copied': '链接已复制。请粘贴到 Meta AI 应用中。', 'gl.size': '链接大小：{n} KB', 'gl.noZip': '此浏览器无法生成链接。请使用 Chrome。' });
-  Object.assign(ja, { 'gl.short': '👓 グラス', 'tool.glasses': 'グラスに送る…', 'gl.title': 'グラスに送る',
+  Object.assign(ja, { 'poly.notes': '{n} 音', 'poly.loading': '準備中…', 'poly.slow': 'この端末は遅いため、リアルタイム表示は一部を飛ばします。完成した楽譜はすべてを使います。', 'gl.short': '👓 グラス', 'tool.glasses': 'グラスに送る…', 'gl.title': 'グラスに送る',
     'gl.hint': 'この楽譜を Meta Ray-Ban Display で開きます。送った曲はグラスに保存されるので、1曲につき1回で済みます。',
     'gl.step1': '下のリンクをコピーします。', 'gl.step2': 'Meta AI アプリで：Web Apps → 追加（または Musicmory を編集）→ リンクを貼り付け → Save。', 'gl.step3': 'グラスで Musicmory を開きます。左右スワイプでセクション移動、つまんで再生、上スワイプでメニュー。',
     'gl.copy': 'リンクをコピー', 'gl.preview': 'プレビュー', 'gl.copied': 'リンクをコピーしました。Meta AI アプリに貼り付けてください。', 'gl.size': 'リンクのサイズ：{n} KB', 'gl.noZip': 'このブラウザではリンクを作れません。Chrome をお試しください。' });
-  Object.assign(es, { 'gl.short': '👓 Gafas', 'tool.glasses': 'Enviar a las gafas…', 'gl.title': 'Enviar a las gafas',
+  Object.assign(es, { 'poly.notes': '{n} notas', 'poly.loading': 'Preparando…', 'poly.slow': 'Este dispositivo es lento: la vista en vivo omite partes. La partitura final usa todo.', 'gl.short': '👓 Gafas', 'tool.glasses': 'Enviar a las gafas…', 'gl.title': 'Enviar a las gafas',
     'gl.hint': 'Abre esta partitura en las Meta Ray-Ban Display. Las gafas guardan cada canción que envías, así que basta con hacerlo una vez por canción.',
     'gl.step1': 'Copia el enlace de abajo.', 'gl.step2': 'En la app Meta AI: Web Apps → Añadir (o editar Musicmory) → pega el enlace → Save.', 'gl.step3': 'Abre Musicmory en las gafas. Desliza ◀ ▶ para cambiar de sección, pellizca para reproducir y desliza ▲ para el menú.',
     'gl.copy': 'Copiar enlace', 'gl.preview': 'Vista previa', 'gl.copied': 'Enlace copiado. Pégalo en la app Meta AI.', 'gl.size': 'Tamaño del enlace: {n} KB', 'gl.noZip': 'Este navegador no puede crear el enlace. Prueba con Chrome.' });
@@ -758,6 +758,85 @@
     'sf.record': '● 録音', 'sf.stop': '■ 停止', 'sf.singing': '{bar}小節を歌っています… 歌った音がすぐ楽譜に入ります。', 'sf.final': 'もっと正確に聞き直しています… {p}%', 'sf.barN': '{n}小節' });
   Object.assign(es, { 'dock.sing': 'Cantar', 'sf.from': 'Compás', 'sf.pick': 'Toca el compás de inicio (otro posterior para el final): {from} → {to}', 'sf.end': 'hasta que pares', 'sf.toHint': 'Último compás (vacío = hasta que pares)',
     'sf.record': '● Grabar', 'sf.stop': '■ Detener', 'sf.singing': 'Cantando el compás {bar}… tus notas se escriben mientras cantas.', 'sf.final': 'Escuchando otra vez con más cuidado… {p}%', 'sf.barN': 'compás {n}' });
+
+  /* 보관함 녹음 폴더 · 가사·코드 악보 · 오디오 파일 오류 */
+  Object.assign(en, {
+    'rc.count': '{n} recordings · {time}', 'lib.back': '‹ Library',
+    'ls.title': 'Lyrics & chords sheet', 'ls.hint': 'Open a PDF, screenshot or photo of a song with lyrics and chords. The text is read on this device (no internet needed) and laid out cleanly: chords sit right above their words, sections are labeled, and you can change the key. Several screenshots of one song become one sheet.',
+    'ls.pick': 'Choose PDF or screenshots', 'ls.reading': 'Reading page {d} of {n}…', 'ls.done': 'Organized {c} chord lines and {l} lyric lines. If anything is off, fix it with Edit.',
+    'ls.noChords': "No chords were found, so it shows the lyrics. Add chords with Edit by typing them like [Am].", 'ls.fail': "This file couldn't be read as a lyrics & chords sheet.",
+    'ls.untitled': 'Untitled song', 'ls.key': 'Key', 'ls.size': 'Text', 'ls.edit': 'Edit', 'ls.save': 'Save', 'ls.cancel': 'Cancel', 'ls.saved': 'Saved',
+    'ls.editHint': 'Put each chord in brackets just before the word it belongs to, e.g. [G]Amazing [C]grace. Start a section with #, e.g. # Chorus. {title: …} and {key: …} set the title and key.',
+    'ls.keyIs': 'Key {k}', 'ls.orig': 'original {k}', 'ls.kind': 'Lyrics & chords',
+    'ls.new': "Write a new one", 'ls.tap': "Place chords", 'ls.tapHint': "Tap a syllable to put a chord above it. Tap a chord to change or remove it. “+” adds one at the end of the line.", 'ls.addPart': "Add part", 'ls.autoParts': "Split into parts automatically", 'ls.autoNone': "Couldn’t find parts. Leave a blank line between verses and choruses, then try again.", 'ls.autoDone': "Split into {n} parts", 'ls.pickTitle': "Chord", 'ls.put': "Put chord", 'ls.remove': "Remove", 'ls.recent': "In this song", 'ls.root': "Root", 'ls.quality': "Type", 'ls.bass': "Bass", 'ls.badChord': "“{c}” isn’t a chord name (e.g. G, Am7, D/F#)", 'ls.template': "{title: New song}\n{key: C}\n\n# Verse 1\nWrite the lyrics here\nOne line per line of the song\n\n# Chorus\nChorus lyrics here", 'lib.fScores': "Scores", 'lib.fLeads': "Lyrics & chords", 'lib.leadsEmpty': "No lyrics & chords sheets yet. Open a PDF or screenshot on the Create tab, or write a new one.", 'lib.nItems': "{n} items", 'rc.today': "Today", 'rc.yesterday': "Yesterday",
+    'err.noText': 'No lyrics or chords were found in this file. A score with only staff notation can’t be read here yet.',
+    'err.ocrNeedsUpdate': 'Reading pictures needs the latest app. Build and install it again from Xcode (Shift+⌘+K, then ⌘+R).',
+    'err.ocrLoad': "The text reader couldn't load. Check the connection and try again.",
+    'err.audioDecodeNative': "This audio file can't be read, even by the iPhone. Try an MP3, M4A or WAV file.",
+    'err.audioMemory': 'This audio is too long to process on this device. Try a shorter part (under 3 minutes).',
+    'hr.failAt': "Stopped while {stage}: {msg}", 'hr.stageDecode': 'opening the file', 'hr.stageModel': 'loading the listening model', 'hr.stageListen': 'listening', 'hr.stageWrite': 'writing the score',
+  });
+  Object.assign(ko, {
+    'rc.count': '녹음 {n}개 · {time}', 'lib.back': '‹ 보관함',
+    'ls.title': '가사·코드 악보', 'ls.hint': '가사와 코드가 있는 곡의 PDF, 스크린샷, 사진을 여세요. 글자는 이 기기 안에서 읽고(인터넷 필요 없음) 깔끔하게 정리합니다. 코드는 해당 가사 바로 위에, 구간(Verse·후렴 등)은 이름표로 나오고, 조옮김도 됩니다. 한 곡을 여러 장 캡처한 스크린샷은 한 곡으로 합쳐집니다.',
+    'ls.pick': 'PDF·스크린샷 고르기', 'ls.reading': '{n}쪽 중 {d}쪽 읽는 중…', 'ls.done': '코드 줄 {c}개, 가사 줄 {l}개를 정리했어요. 틀린 곳은 ‘편집’으로 고칠 수 있어요.',
+    'ls.noChords': '코드를 찾지 못해 가사만 보여 줘요. ‘편집’에서 [Am]처럼 적으면 코드가 붙어요.', 'ls.fail': '이 파일을 가사·코드 악보로 읽지 못했어요.',
+    'ls.untitled': '제목 없는 곡', 'ls.key': '조', 'ls.size': '글자', 'ls.edit': '편집', 'ls.save': '저장', 'ls.cancel': '취소', 'ls.saved': '저장했어요',
+    'ls.editHint': '코드는 그 코드가 붙는 가사 바로 앞에 대괄호로 적어요. 예: [G]주 하나님 [C]지으신. 구간은 #으로 시작해요. 예: # 후렴. {title: …}, {key: …}로 제목과 조를 정해요.',
+    'ls.keyIs': '{k}조', 'ls.orig': '원래 {k}', 'ls.kind': '가사·코드',
+    'ls.new': "새로 쓰기", 'ls.tap': "코드 넣기", 'ls.tapHint': "가사 글자를 누르면 그 위에 코드를 넣어요. 코드를 누르면 바꾸거나 지울 수 있어요. 줄 끝의 ‘+’는 줄 끝에 코드를 더해요.", 'ls.addPart': "파트 넣기", 'ls.autoParts': "파트 자동 나누기", 'ls.autoNone': "파트를 찾지 못했어요. 절과 후렴 사이에 빈 줄을 두고 다시 해 보세요.", 'ls.autoDone': "{n}개 파트로 나눴어요", 'ls.pickTitle': "코드", 'ls.put': "넣기", 'ls.remove': "지우기", 'ls.recent': "이 곡의 코드", 'ls.root': "근음", 'ls.quality': "종류", 'ls.bass': "베이스", 'ls.badChord': "“{c}”는 코드 이름이 아니에요 (예: G, Am7, D/F#)", 'ls.template': "{title: 새 노래}\n{key: C}\n\n# Verse 1\n여기에 가사를 적어요\n노래 한 줄을 한 줄에\n\n# Chorus\n후렴 가사", 'lib.fScores': "악보", 'lib.fLeads': "가사·코드", 'lib.leadsEmpty': "아직 가사·코드 악보가 없어요. 만들기에서 PDF나 스크린샷을 열거나, 새로 써 보세요.", 'lib.nItems': "{n}개", 'rc.today': "오늘", 'rc.yesterday': "어제",
+    'err.noText': '이 파일에서 가사나 코드를 찾지 못했어요. 오선 악보(음표)만 있는 그림은 아직 읽지 못해요.',
+    'err.ocrNeedsUpdate': '그림을 읽으려면 앱을 새로 설치해야 해요. Xcode에서 Shift+⌘+K, ⌘+R로 다시 설치하세요.',
+    'err.ocrLoad': '글자 읽기 도구를 불러오지 못했어요. 연결을 확인하고 다시 해 보세요.',
+    'err.audioDecodeNative': '이 오디오 파일은 iPhone도 열지 못했어요. MP3, M4A, WAV 파일로 해 보세요.',
+    'err.audioMemory': '이 기기에서 처리하기에 너무 긴 오디오예요. 3분 이하로 잘라서 해 보세요.',
+    'hr.failAt': '{stage} 멈췄어요: {msg}', 'hr.stageDecode': '파일을 여는 중에', 'hr.stageModel': '듣기 모델을 불러오는 중에', 'hr.stageListen': '듣는 중에', 'hr.stageWrite': '악보를 쓰는 중에',
+  });
+  Object.assign(zh, {
+    'rc.count': '{n} 段录音 · {time}', 'lib.back': '‹ 乐谱库',
+    'ls.title': '歌词和弦谱', 'ls.hint': '打开带歌词和和弦的歌曲 PDF、截图或照片。文字在本设备上识别（无需联网），并整理清楚：和弦在对应歌词正上方，段落有标签，还可以移调。同一首歌的多张截图会合成一份。',
+    'ls.pick': '选择 PDF 或截图', 'ls.reading': '正在读第 {d}/{n} 页…', 'ls.done': '已整理 {c} 行和弦、{l} 行歌词。有错可以用“编辑”修改。',
+    'ls.noChords': '没有找到和弦，只显示歌词。在“编辑”中写成 [Am] 即可加和弦。', 'ls.fail': '无法把此文件读成歌词和弦谱。',
+    'ls.untitled': '无标题歌曲', 'ls.key': '调', 'ls.size': '字号', 'ls.edit': '编辑', 'ls.save': '保存', 'ls.cancel': '取消', 'ls.saved': '已保存',
+    'ls.editHint': '把和弦写在方括号里，放在对应歌词前，例如 [G]奇异[C]恩典。段落以 # 开头，例如 # 副歌。',
+    'ls.keyIs': '{k} 调', 'ls.orig': '原调 {k}', 'ls.kind': '歌词和弦',
+    'ls.new': "新建", 'ls.tap': "放和弦", 'ls.tapHint': "点歌词的字，就在它上方放和弦。点和弦可以修改或删除。行末的“+”在行尾加和弦。", 'ls.addPart': "加段落", 'ls.autoParts': "自动分段", 'ls.autoNone': "没找到段落。请在主歌和副歌之间空一行再试。", 'ls.autoDone': "已分成 {n} 段", 'ls.pickTitle': "和弦", 'ls.put': "放入", 'ls.remove': "删除", 'ls.recent': "本曲和弦", 'ls.root': "根音", 'ls.quality': "类型", 'ls.bass': "低音", 'ls.badChord': "“{c}”不是和弦名（例：G、Am7、D/F#）", 'ls.template': "{title: 新歌}\n{key: C}\n\n# Verse 1\n在这里写歌词\n一行写一句\n\n# Chorus\n副歌歌词", 'lib.fScores': "乐谱", 'lib.fLeads': "歌词和弦谱", 'lib.leadsEmpty': "还没有歌词和弦谱。在“制作”里打开 PDF 或截图，或新建一份。", 'lib.nItems': "{n} 个", 'rc.today': "今天", 'rc.yesterday': "昨天",
+    'err.noText': '此文件中没有找到歌词或和弦。只有五线谱的图片暂时还读不了。',
+    'err.ocrNeedsUpdate': '读取图片需要新版应用。请在 Xcode 中重新安装（Shift+⌘+K，然后 ⌘+R）。',
+    'err.ocrLoad': '文字识别组件加载失败。请检查网络后重试。',
+    'err.audioDecodeNative': 'iPhone 也无法读取此音频。请试试 MP3、M4A 或 WAV。', 'err.audioMemory': '音频太长，本设备处理不了。请截取 3 分钟以内的片段。',
+    'hr.failAt': '{stage}时停止：{msg}', 'hr.stageDecode': '打开文件', 'hr.stageModel': '加载听音模型', 'hr.stageListen': '听音', 'hr.stageWrite': '写谱',
+  });
+  Object.assign(ja, {
+    'rc.count': '録音 {n} 件 · {time}', 'lib.back': '‹ ライブラリ',
+    'ls.title': '歌詞・コード譜', 'ls.hint': '歌詞とコードがある曲の PDF、スクリーンショット、写真を開きます。文字はこの端末内で読み取り（ネット不要）、きれいに整えます。コードは歌詞の真上に、セクションはラベル付きで表示され、移調もできます。1曲を複数枚に分けたスクリーンショットは1曲にまとめます。',
+    'ls.pick': 'PDF・スクリーンショットを選ぶ', 'ls.reading': '{n} ページ中 {d} ページ目を読んでいます…', 'ls.done': 'コード行 {c}、歌詞行 {l} を整えました。違うところは「編集」で直せます。',
+    'ls.noChords': 'コードが見つからなかったので歌詞だけ表示します。「編集」で [Am] のように書くとコードが付きます。', 'ls.fail': 'このファイルを歌詞・コード譜として読めませんでした。',
+    'ls.untitled': '無題の曲', 'ls.key': 'キー', 'ls.size': '文字', 'ls.edit': '編集', 'ls.save': '保存', 'ls.cancel': 'キャンセル', 'ls.saved': '保存しました',
+    'ls.editHint': 'コードは付く歌詞の直前に角かっこで書きます。例: [G]ふるさと[C]の。セクションは # で始めます。例: # サビ',
+    'ls.keyIs': 'キー {k}', 'ls.orig': '元 {k}', 'ls.kind': '歌詞・コード',
+    'ls.new': "新しく書く", 'ls.tap': "コードを置く", 'ls.tapHint': "歌詞の文字をタップすると、その上にコードを置きます。コードをタップすると変更・削除できます。行末の「+」は行の最後に追加します。", 'ls.addPart': "パートを追加", 'ls.autoParts': "パートを自動で分ける", 'ls.autoNone': "パートが見つかりませんでした。Aメロとサビの間に空行を入れて、もう一度試してください。", 'ls.autoDone': "{n} パートに分けました", 'ls.pickTitle': "コード", 'ls.put': "置く", 'ls.remove': "削除", 'ls.recent': "この曲のコード", 'ls.root': "ルート", 'ls.quality': "種類", 'ls.bass': "ベース", 'ls.badChord': "「{c}」はコード名ではありません（例：G、Am7、D/F#）", 'ls.template': "{title: 新しい曲}\n{key: C}\n\n# Verse 1\nここに歌詞を書きます\n1行に歌の1行\n\n# Chorus\nサビの歌詞", 'lib.fScores': "楽譜", 'lib.fLeads': "歌詞・コード", 'lib.leadsEmpty': "歌詞・コード譜はまだありません。「作る」で PDF やスクリーンショットを開くか、新しく書いてください。", 'lib.nItems': "{n} 件", 'rc.today': "今日", 'rc.yesterday': "昨日",
+    'err.noText': 'このファイルから歌詞やコードが見つかりませんでした。五線譜だけの画像はまだ読めません。',
+    'err.ocrNeedsUpdate': '画像を読むには新しいアプリが必要です。Xcode で入れ直してください（Shift+⌘+K → ⌘+R）。',
+    'err.ocrLoad': '文字認識ツールを読み込めませんでした。接続を確認してもう一度お試しください。',
+    'err.audioDecodeNative': 'この音声ファイルは iPhone でも開けませんでした。MP3、M4A、WAV でお試しください。', 'err.audioMemory': 'この端末で処理するには長すぎます。3分以内に切ってお試しください。',
+    'hr.failAt': '{stage}に止まりました: {msg}', 'hr.stageDecode': 'ファイルを開く途中', 'hr.stageModel': '聞き取りモデルを読み込む途中', 'hr.stageListen': '聞き取り中', 'hr.stageWrite': '楽譜を書く途中',
+  });
+  Object.assign(es, {
+    'rc.count': '{n} grabaciones · {time}', 'lib.back': '‹ Biblioteca',
+    'ls.title': 'Hoja de letra y acordes', 'ls.hint': 'Abre un PDF, captura o foto de una canción con letra y acordes. El texto se lee en este dispositivo (sin internet) y se ordena: cada acorde queda sobre su palabra, las secciones llevan nombre y puedes cambiar el tono. Varias capturas de una canción se unen en una sola hoja.',
+    'ls.pick': 'Elegir PDF o capturas', 'ls.reading': 'Leyendo página {d} de {n}…', 'ls.done': 'Se ordenaron {c} líneas de acordes y {l} de letra. Si algo está mal, corrígelo con Editar.',
+    'ls.noChords': 'No se encontraron acordes; se muestra la letra. Añádelos con Editar escribiendo [Am].', 'ls.fail': 'No se pudo leer este archivo como hoja de letra y acordes.',
+    'ls.untitled': 'Canción sin título', 'ls.key': 'Tono', 'ls.size': 'Texto', 'ls.edit': 'Editar', 'ls.save': 'Guardar', 'ls.cancel': 'Cancelar', 'ls.saved': 'Guardado',
+    'ls.editHint': 'Escribe cada acorde entre corchetes justo antes de su palabra, p. ej. [G]Sublime [C]gracia. Empieza una sección con #, p. ej. # Estribillo.',
+    'ls.keyIs': 'Tono {k}', 'ls.orig': 'original {k}', 'ls.kind': 'Letra y acordes',
+    'ls.new': "Escribir una nueva", 'ls.tap': "Poner acordes", 'ls.tapHint': "Toca una sílaba para poner un acorde encima. Toca un acorde para cambiarlo o quitarlo. “+” añade uno al final de la línea.", 'ls.addPart': "Añadir parte", 'ls.autoParts': "Dividir en partes automáticamente", 'ls.autoNone': "No se encontraron partes. Deja una línea en blanco entre estrofas y coros e inténtalo de nuevo.", 'ls.autoDone': "Dividida en {n} partes", 'ls.pickTitle': "Acorde", 'ls.put': "Poner", 'ls.remove': "Quitar", 'ls.recent': "En esta canción", 'ls.root': "Raíz", 'ls.quality': "Tipo", 'ls.bass': "Bajo", 'ls.badChord': "“{c}” no es un acorde (p. ej. G, Am7, D/F#)", 'ls.template': "{title: Canción nueva}\n{key: C}\n\n# Verse 1\nEscribe la letra aquí\nUna línea por cada línea\n\n# Chorus\nLetra del coro", 'lib.fScores': "Partituras", 'lib.fLeads': "Letras y acordes", 'lib.leadsEmpty': "Aún no hay hojas de letras y acordes. Abre un PDF o captura en Crear, o escribe una nueva.", 'lib.nItems': "{n} elementos", 'rc.today': "Hoy", 'rc.yesterday': "Ayer",
+    'err.noText': 'No se encontró letra ni acordes en este archivo. Las partituras solo con pentagrama aún no se pueden leer aquí.',
+    'err.ocrNeedsUpdate': 'Para leer imágenes hace falta la app nueva. Vuelve a instalarla desde Xcode (Shift+⌘+K y ⌘+R).',
+    'err.ocrLoad': 'No se pudo cargar el lector de texto. Revisa la conexión e inténtalo de nuevo.',
+    'err.audioDecodeNative': 'Ni el iPhone pudo abrir este audio. Prueba con MP3, M4A o WAV.', 'err.audioMemory': 'Este audio es demasiado largo para este dispositivo. Prueba con un fragmento de menos de 3 minutos.',
+    'hr.failAt': 'Se detuvo al {stage}: {msg}', 'hr.stageDecode': 'abrir el archivo', 'hr.stageModel': 'cargar el modelo', 'hr.stageListen': 'escuchar', 'hr.stageWrite': 'escribir la partitura',
+  });
 
   const DICT = { en, ko, zh, ja, es };
   const LANGS = [['en', 'English'], ['ko', '한국어'], ['zh', '中文'], ['ja', '日本語'], ['es', 'Español']];

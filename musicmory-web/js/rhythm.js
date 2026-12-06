@@ -169,15 +169,28 @@
       if (n.p <= 55) bass[k] += n.a * Math.min(n.d / ibi, 2);
       long[k] += n.a * Math.min(n.d / ibi, 3);
     });
-    for (let k = 1; k < K; k++) {
-      const a = chromas[k - 1], b = chromas[k];
+    const cos = (a, b) => {
       let dot = 0, na = 0, nb = 0;
       for (let i = 0; i < 12; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
-      change[k] = na && nb ? 1 - dot / Math.sqrt(na * nb) : 0;
+      return na && nb ? 1 - dot / Math.sqrt(na * nb) : 0;
+    };
+    for (let k = 1; k < K; k++) change[k] = cos(chromas[k - 1], chromas[k]);
+    // 코드는 보통 마디 첫 박에 바뀐다: 반주 음역(멜로디 아래)만 보고, 앞 두 박과 뒤 두 박의 화음을 비교한다
+    // (한 박씩 비교하면 멜로디 음이 바뀌는 것에 흔들린다)
+    const low = notes.filter((n) => n.p < 64);
+    const harm = new Float64Array(K);
+    if (low.length >= notes.length * 0.3 && low.length >= 8) {
+      const chromaLow = (a, b) => {
+        const c = new Float64Array(12);
+        low.forEach((n) => { const ov = Math.min(n.t + n.d, b) - Math.max(n.t, a); if (ov > 0) c[n.p % 12] += ov * (0.3 + n.a); });
+        return c;
+      };
+      for (let k = 2; k + 2 < K; k++) harm[k] = cos(chromaLow(B[k - 2], B[k]), chromaLow(B[k], B[k + 2]));
     }
     const norm = (v) => { const m = v.reduce((s, x) => s + x, 0) / Math.max(1, v.length) || 1; return v.map((x) => x / m); };
     const nb = norm(bass), nc = norm(change), nl = norm(long);
-    return Array.from({ length: K }, (_, k) => nb[k] + nc[k] + (longWeight || 0.5) * nl[k]);
+    const hasHarm = harm.some((x) => x > 0), nh = hasHarm ? norm(harm) : harm;
+    return Array.from({ length: K }, (_, k) => nb[k] + nc[k] + (longWeight || 0.5) * nl[k] + (hasHarm ? 1.5 * nh[k] : 0));
   }
 
   // 마디 길이 L(박 수)에서 마디 첫 박의 자리(0..L-1)와 그 뚜렷함
@@ -316,6 +329,7 @@
       if (c3.contrast > c4.contrast * 1.15) { beats = 3; beatType = 4; L = 3; } else { beats = 4; beatType = 4; L = 4; }
     }
     let { phase } = bestPhase(z, L);
+    SA.rhythm.debug = { z: Array.from(z), phase, L, B: B.slice(), first };
     if (opts.grid) { // 1마디 첫 박을 알고 있다
       let k0 = 0, d0 = Infinity;
       B.forEach((b, k) => { const d = Math.abs(b - opts.grid.start); if (d < d0) { d0 = d; k0 = k; } });

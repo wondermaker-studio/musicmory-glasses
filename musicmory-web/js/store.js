@@ -7,7 +7,7 @@
   const SA = (window.SA = window.SA || {});
 
   const newId = () => 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const FIELDS = ['title', 'transpose', 'spell', 'bpm', 'sections'];
+  const FIELDS = ['title', 'transpose', 'spell', 'bpm', 'sections', 'type'];
 
   function toB64(u8) {
     let s = '';
@@ -56,7 +56,7 @@
             const list = snap.docs.map((d) => {
               const v = d.data();
               metas[d.id] = v;
-              return { id: d.id, title: v.title, transpose: v.transpose || 0, bpm: v.bpm || null, updatedAt: v.updatedAt || 0, by: v.by || null };
+              return { id: d.id, title: v.title, transpose: v.transpose || 0, bpm: v.bpm || null, updatedAt: v.updatedAt || 0, by: v.by || null, type: v.type || null };
             });
             emit(list, snap.metadata.fromCache ? 'cached' : 'ok');
           },
@@ -146,7 +146,7 @@
     });
     const refresh = async () => {
       const all = await tx('readonly', (s) => s.getAll());
-      emit(all.map((r) => ({ id: r.id, title: r.title, transpose: r.transpose || 0, bpm: r.bpm || null, updatedAt: r.updatedAt })), 'ok');
+      emit(all.map((r) => ({ id: r.id, title: r.title, transpose: r.transpose || 0, bpm: r.bpm || null, updatedAt: r.updatedAt, type: r.type || null })), 'ok');
     };
     refresh();
     return {
@@ -231,7 +231,7 @@
     // 사파리 옛 버전은 Blob을 그대로 못 담기도 해서 바이트로 담는다
     async add(rec) {
       const buf = await rec.blob.arrayBuffer();
-      const item = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: rec.name, date: Date.now(), seconds: rec.seconds || 0, kind: rec.kind || 'voice', opts: rec.opts || null, type: rec.blob.type || 'audio/mp4', buf };
+      const item = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: rec.name, date: rec.date || Date.now(), seconds: rec.seconds || 0, kind: rec.kind || 'voice', opts: rec.opts || null, type: rec.blob.type || 'audio/mp4', buf };
       await recTx('readwrite', (s) => s.put(item));
       return item.id;
     },

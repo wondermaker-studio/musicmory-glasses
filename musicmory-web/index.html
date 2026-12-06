@@ -203,6 +203,12 @@
   @keyframes livepulse { 50% { opacity: 0.35; } }
   .live-paper { min-height: 120px; padding: 4px 2px 8px; }
   #live-sheet svg { display: block; }
+  /* 들리는 음악 실시간 악보: 큰보표에 음이 흘러 들어오고, 아래 건반에 지금 울리는 음이 켜진다 */
+  .poly { display: flex; flex-direction: column; gap: 0; border-radius: 14px; overflow: hidden; background: var(--paper); border: 1px solid var(--line); }
+  .poly-head { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 10px 0; color: #5A6660; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .poly-head b { color: #23362F; font-weight: 700; }
+  #poly-staff { display: block; width: 100%; height: 222px; }
+  #poly-keys { display: block; width: 100%; height: 58px; }
   /* 두 손가락으로 악보 확대·축소: 손가락을 움직이는 동안은 화면을 늘였다 줄였다 하고, 손을 떼면 그 크기로 다시 그린다 */
   .paper { touch-action: pan-x pan-y; }
   #paper.pinching > :not(#inline-edit) { transform-origin: var(--pinch-x, 50%) var(--pinch-y, 0); }
@@ -304,6 +310,7 @@
 
   /* 보관함 */
   .lib { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .lib .lib { width: 100%; }
   .libhead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; }
   .libhead > div:first-child { flex: 1 1 260px; min-width: 0; }
   .liblist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
@@ -313,6 +320,80 @@
   .liblist .info strong { display: block; font-weight: 700; overflow-wrap: anywhere; }
   .liblist .info span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .liblist li.current { background: var(--accent-soft); }
+  .liblist.folders li { padding: 0; }
+  .cs-wrap { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .cs-head { display: flex; align-items: flex-start; gap: 10px; }
+  .cs-titles { flex: 1 1 auto; min-width: 0; }
+  .cs-titles h1 { margin: 0; font-size: 22px; font-weight: 800; overflow-wrap: anywhere; }
+  .cs-titles p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .cs-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .cs-body { --cs-size: 18px; background: var(--paper); color: #1B2420; border-radius: 16px; padding: 18px 16px 24px; font-size: var(--cs-size); line-height: 1.3; }
+  @media (min-width: 820px) { .cs-body { column-width: 400px; column-gap: 40px; column-rule: 1px solid rgba(0,0,0,0.08); padding: 22px 26px 28px; } }
+  .cs-sec { break-inside: avoid; margin: 0 0 12px; }
+  .cs-sec h3 { display: inline-block; margin: 6px 0 8px; padding: 3px 9px; border-radius: 6px; background: #2F5A4C; color: #fff; font-size: 0.7em; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
+  .cs-line { display: flex; flex-wrap: wrap; align-items: flex-end; margin: 0 0 0.4em; }
+  .cs-seg { display: inline-flex; flex-direction: column; }
+  .cs-ch { min-height: 1.2em; padding-right: 0.4em; color: #17795A; font-weight: 800; font-size: 0.86em; white-space: pre; }
+  .cs-ly { white-space: pre; }
+  .cs-line.nochord .cs-ch { display: none; }
+  .cs-line.chordonly .cs-ly { display: none; }
+  .cs-line.chordonly .cs-seg { margin-right: 0.5em; }
+  .cs-gap { height: 0.7em; }
+  .cs-parts { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--head-h, 60px)); z-index: 5; display: flex; gap: 6px; overflow-x: auto; padding: 6px 2px; margin: -4px 0; background: var(--bg); scrollbar-width: none; }
+  .cs-parts::-webkit-scrollbar { display: none; }
+  .cs-parts .chip { flex: none; min-height: 32px; padding: 0 10px; }
+  .cs-parts .chip b { margin-right: 5px; }
+  .cs-sec { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--head-h, 60px) + 52px); }
+  .cs-short { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,0.22); font-size: 0.9em; letter-spacing: 0; }
+  .cs-body.tap .cs-ly i { font-style: normal; cursor: pointer; border-radius: 3px; }
+  .cs-body.tap .cs-ly i:hover, .cs-body.tap .cs-ly i:active { background: rgba(23,121,90,0.18); }
+  .cs-body.tap .cs-line { border-bottom: 1px dashed rgba(0,0,0,0.08); padding-bottom: 2px; }
+  .cs-body.tap .cs-ch[data-chord] { cursor: pointer; text-decoration: underline dotted; }
+  .cs-add { align-self: flex-end; margin-left: 6px; min-width: 28px; min-height: 26px; border-radius: 8px; border: 1px dashed #17795A; background: transparent; color: #17795A; font-weight: 800; font-size: 0.8em; padding: 0 6px; }
+  .cs-ins { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .cs-ins .lab { font-size: 12px; color: var(--muted); margin-right: 2px; }
+  .cp { position: fixed; inset: auto 0 0 0; z-index: 31; display: flex; justify-content: center; pointer-events: none; }
+  .cp-in { pointer-events: auto; width: min(560px, 100%); box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: var(--shadow); padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow-y: auto; }
+  .cp-top { display: flex; align-items: center; gap: 10px; }
+  .cp-top input { flex: 1 1 auto; min-width: 0; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 20px; font-weight: 800; padding: 0 10px; }
+  .cp-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .cp-row:empty { display: none; }
+  .cp-row .chip { min-height: 34px; min-width: 40px; padding: 0 9px; }
+  .cp-row .lab { width: 100%; font-size: 11px; color: var(--muted); }
+  .cp-act { justify-content: flex-end; }
+  .stacks { width: 100%; box-sizing: border-box; list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 12px; }
+  .stacks li { position: relative; }
+  .stacks li::before, .stacks li::after { content: ""; position: absolute; left: 10px; right: 10px; height: 10px; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--surface-2); }
+  .stacks li::before { top: -8px; left: 18px; right: 18px; opacity: 0.6; }
+  .stacks li::after { top: -4px; }
+  .stack { all: unset; box-sizing: border-box; position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); cursor: pointer; }
+  .stack:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stack-ico { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
+  .stack-ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .stack .info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+  .stack .info strong { font-weight: 700; }
+  .stack .info span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stack .info em { font-style: normal; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stack .info em:empty { display: none; }
+  .stack .chev { font-size: 22px; color: var(--muted); }
+  .days { display: flex; flex-direction: column; gap: 8px; }
+  .day { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  .day > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; font-weight: 700; }
+  .day > summary::-webkit-details-marker { display: none; }
+  .day > summary::before { content: ""; flex: none; width: 22px; height: 18px; border-radius: 3px 3px 4px 4px; background: var(--accent); opacity: 0.85; clip-path: polygon(0 18%, 38% 18%, 48% 0, 100% 0, 100% 100%, 0 100%); }
+  .day[open] > summary::before { opacity: 0.55; }
+  .day > summary small { margin-left: auto; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .day > .recs { padding: 0 10px 10px; }
+  .cs-edit textarea { width: 100%; min-height: 55vh; box-sizing: border-box; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #cs-gl textarea { width: 100%; box-sizing: border-box; }
+  .folder { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; cursor: pointer; }
+  .folder:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .folder:hover { background: var(--accent-soft); }
+  .folder svg { width: 28px; height: 28px; flex: none; fill: var(--accent); }
+  .folder .info { flex: 1 1 auto; min-width: 0; }
+  .folder .info strong { display: block; font-weight: 700; }
+  .folder .info span { font-size: 13px; color: var(--muted); }
+  .folder .chev { font-size: 22px; color: var(--muted); }
   .empty { border: 1px dashed var(--line); border-radius: 16px; padding: 22px 18px; color: var(--muted); text-align: center; }
 
   .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(236px + env(safe-area-inset-bottom, 0px)); z-index: 40; width: max-content; max-width: min(92vw, 520px); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; box-shadow: var(--shadow); text-align: center; }
@@ -617,6 +698,11 @@
         <div class="live" id="live" hidden>
           <div class="live-now"><span class="live-dot"></span><b id="live-note">–</b><span id="live-bar"></span></div>
           <div class="paper live-paper"><div id="live-sheet"></div></div>
+          <div class="poly" id="poly" hidden>
+            <div class="poly-head"><span id="poly-time">0:00</span><span>·</span><b id="poly-count"></b></div>
+            <canvas id="poly-staff"></canvas>
+            <canvas id="poly-keys"></canvas>
+          </div>
         </div>
       </div>
       <div class="card">
@@ -640,14 +726,13 @@
         <p class="callout" id="hear-status" hidden></p>
         <audio id="hear-audio" controls playsinline hidden></audio>
       </div>
-      <div class="card" id="recs-card">
-        <h2 data-i18n="rc.title">My recordings</h2>
-        <p class="hint" data-i18n="rc.hint"></p>
-        <ul class="recs" id="recs-list"></ul>
-        <p class="hint" id="recs-empty" data-i18n="rc.empty">No recordings yet.</p>
-        <audio id="recs-audio" controls playsinline hidden></audio>
+      <div class="card" id="ls-card">
+        <h2 data-i18n="ls.title">Lyrics &amp; chords sheet</h2>
+        <p class="hint" data-i18n="ls.hint"></p>
+        <div class="row"><button class="btn primary" id="ls-pick" type="button" data-i18n="ls.pick">Choose PDF or screenshot</button><button class="btn" id="ls-new" type="button" data-i18n="ls.new">Write a new one</button></div>
+        <p class="callout" id="ls-status" hidden></p>
       </div>
-      <div class="card">
+      <div class="card" id="scan-card" hidden>
         <h2 data-i18n="cr.scanTitle">Scan a score (experimental)</h2>
         <p class="hint" data-i18n="cr.scanHint"></p>
         <div class="row"><button class="btn primary" id="scan-pick" type="button" data-i18n="cr.scanPick">Choose PDF or image</button></div>
@@ -715,6 +800,86 @@
     </div>
   </section>
 
+  <section id="view-chords" hidden>
+    <div class="cs-wrap">
+      <div class="cs-head">
+        <button class="btn quiet" id="cs-back" type="button" data-i18n="lib.back">‹ Library</button>
+        <div class="cs-titles"><h1 id="cs-title"></h1><p id="cs-meta"></p></div>
+      </div>
+      <div class="cs-tools">
+        <div class="stepper" role="group">
+          <span class="lab" data-i18n="ls.key">Key</span>
+          <button id="cs-down" type="button" data-i18n-label="less">−</button>
+          <output id="cs-key">–</output>
+          <button id="cs-up" type="button" data-i18n-label="more">+</button>
+        </div>
+        <div class="stepper" role="group">
+          <span class="lab" data-i18n="ls.size">Text</span>
+          <button id="cs-small" type="button" data-i18n-label="less">A−</button>
+          <button id="cs-big" type="button" data-i18n-label="more">A+</button>
+        </div>
+        <button class="btn" id="cs-tap-btn" type="button" aria-pressed="false" data-i18n="ls.tap">Add chords</button>
+        <button class="btn" id="cs-edit-btn" type="button" data-i18n="ls.edit">Edit</button>
+        <button class="btn" id="cs-glasses" type="button" data-i18n="gl.short">👓 Glasses</button>
+      </div>
+      <nav class="cs-parts" id="cs-parts" hidden></nav>
+      <p class="callout" id="cs-tap-hint" hidden data-i18n="ls.tapHint"></p>
+      <div class="cs-body" id="cs-body"></div>
+      <div class="cs-edit" id="cs-edit" hidden>
+        <p class="hint" data-i18n="ls.editHint"></p>
+        <div class="cs-ins" id="cs-ins">
+          <span class="lab" data-i18n="ls.addPart">Add part</span>
+          <button class="chip" type="button" data-part="Intro">Intro</button>
+          <button class="chip" type="button" data-part="Verse">Verse</button>
+          <button class="chip" type="button" data-part="Pre-Chorus">Pre-Chorus</button>
+          <button class="chip" type="button" data-part="Chorus">Chorus</button>
+          <button class="chip" type="button" data-part="Bridge">Bridge</button>
+          <button class="chip" type="button" data-part="Interlude">Interlude</button>
+          <button class="chip" type="button" data-part="Outro">Outro</button>
+          <button class="chip ghost" id="cs-auto" type="button" data-i18n="ls.autoParts">Split into parts automatically</button>
+        </div>
+        <textarea id="cs-text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+        <div class="row">
+          <button class="btn primary" id="cs-save" type="button" data-i18n="ls.save">Save</button>
+          <button class="btn quiet" id="cs-cancel" type="button" data-i18n="ls.cancel">Cancel</button>
+        </div>
+      </div>
+      <div class="card" id="cs-gl" hidden>
+        <h2 data-i18n="gl.title">Send to glasses</h2>
+        <p class="hint" data-i18n="gl.hint"></p>
+        <ol class="hint gl-steps">
+          <li data-i18n="gl.step1"></li>
+          <li data-i18n="gl.step2"></li>
+          <li data-i18n="gl.step3"></li>
+        </ol>
+        <textarea id="cs-gl-link" rows="3" readonly spellcheck="false"></textarea>
+        <div class="row">
+          <button class="btn primary" id="cs-gl-copy" type="button" data-i18n="gl.copy">Copy link</button>
+          <a class="btn" id="cs-gl-open" target="_blank" rel="noopener" data-i18n="gl.preview">Preview</a>
+          <button class="btn quiet" id="cs-gl-close" type="button" data-i18n="close">Close</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="cp" id="cs-pick" hidden role="dialog" aria-labelledby="cp-title">
+    <div class="cp-in">
+      <div class="cp-top">
+        <strong id="cp-title" data-i18n="ls.pickTitle">Chord</strong>
+        <input id="cp-text" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" inputmode="text">
+      </div>
+      <div class="cp-row" id="cp-recent"></div>
+      <div class="cp-row" id="cp-root"></div>
+      <div class="cp-row" id="cp-qual"></div>
+      <div class="cp-row" id="cp-bass"></div>
+      <div class="row cp-act">
+        <button class="btn primary" id="cp-ok" type="button" data-i18n="ls.put">Put chord</button>
+        <button class="btn" id="cp-del" type="button" data-i18n="ls.remove">Remove</button>
+        <button class="btn quiet" id="cp-cancel" type="button" data-i18n="ls.cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <section id="view-library" hidden>
     <div class="lib">
       <div class="libhead">
@@ -727,14 +892,59 @@
           <button class="btn primary" id="btn-open2" type="button" data-i18n="open">Open score</button>
         </div>
       </div>
-      <ul class="liblist" id="lib-list" hidden></ul>
-      <p class="empty" id="lib-empty" data-i18n="lib.empty"></p>
-      <div id="shared-wrap" hidden>
-        <h2 data-i18n="lib.shared">Shared scores</h2>
-        <p class="hint" data-i18n="lib.sharedHint"></p>
+      <div id="lib-main" class="lib">
+        <ul class="stacks" id="lib-folders">
+          <li><button class="stack" id="lib-scores-open" type="button" data-folder="scores">
+            <span class="stack-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span>
+            <span class="info"><strong data-i18n="lib.fScores">Scores</strong><span id="lib-scores-count"></span><em id="lib-scores-peek"></em></span>
+            <span class="chev" aria-hidden="true">›</span>
+          </button></li>
+          <li><button class="stack" id="lib-leads-open" type="button" data-folder="leads">
+            <span class="stack-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 9h3M8 13h8M8 17h6"/></svg></span>
+            <span class="info"><strong data-i18n="lib.fLeads">Lyrics &amp; chords</strong><span id="lib-leads-count"></span><em id="lib-leads-peek"></em></span>
+            <span class="chev" aria-hidden="true">›</span>
+          </button></li>
+          <li><button class="stack" id="lib-recs-open" type="button" data-folder="recs">
+            <span class="stack-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+            <span class="info"><strong data-i18n="rc.title">My recordings</strong><span id="lib-recs-count"></span><em id="lib-recs-peek"></em></span>
+            <span class="chev" aria-hidden="true">›</span>
+          </button></li>
+          <li id="lib-shared-li" hidden><button class="stack" id="lib-shared-open" type="button" data-folder="shared">
+            <span class="stack-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="17" cy="9" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5M14 15c3 0 8 1 8 5"/></svg></span>
+            <span class="info"><strong data-i18n="lib.shared">Shared scores</strong><span id="lib-shared-count"></span><em id="lib-shared-peek"></em></span>
+            <span class="chev" aria-hidden="true">›</span>
+          </button></li>
+        </ul>
       </div>
-      <ul class="liblist" id="shared-list" hidden></ul>
-      <p class="empty" id="shared-empty" data-i18n="lib.sharedEmpty" hidden></p>
+      <div id="lib-scores" class="lib" hidden>
+        <div class="row"><button class="btn quiet lib-back" type="button" data-i18n="lib.back">‹ Library</button></div>
+        <h2 data-i18n="lib.fScores">Scores</h2>
+        <ul class="liblist" id="lib-list" hidden></ul>
+        <p class="empty" id="lib-empty" data-i18n="lib.empty"></p>
+      </div>
+      <div id="lib-leads" class="lib" hidden>
+        <div class="row"><button class="btn quiet lib-back" type="button" data-i18n="lib.back">‹ Library</button><button class="btn" id="lib-leads-new" type="button" data-i18n="ls.new">Write a new one</button></div>
+        <h2 data-i18n="lib.fLeads">Lyrics &amp; chords</h2>
+        <ul class="liblist" id="lead-list" hidden></ul>
+        <p class="empty" id="lead-empty" data-i18n="lib.leadsEmpty"></p>
+      </div>
+      <div id="lib-shared" class="lib" hidden>
+        <div class="row"><button class="btn quiet lib-back" type="button" data-i18n="lib.back">‹ Library</button></div>
+        <div id="shared-wrap" hidden>
+          <h2 data-i18n="lib.shared">Shared scores</h2>
+          <p class="hint" data-i18n="lib.sharedHint"></p>
+        </div>
+        <ul class="liblist" id="shared-list" hidden></ul>
+        <p class="empty" id="shared-empty" data-i18n="lib.sharedEmpty" hidden></p>
+      </div>
+      <div id="lib-recs" class="lib" hidden>
+        <div class="row"><button class="btn quiet lib-back" id="lib-recs-back" type="button" data-i18n="lib.back">‹ Library</button></div>
+        <h2 data-i18n="rc.title">My recordings</h2>
+        <p class="hint" data-i18n="rc.hint"></p>
+        <div class="days" id="recs-list"></div>
+        <p class="hint" id="recs-empty" data-i18n="rc.empty">No recordings yet.</p>
+        <audio id="recs-audio" controls playsinline hidden></audio>
+      </div>
     </div>
   </section>
 </main>
@@ -875,6 +1085,7 @@
 <input type="file" id="file-audio" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.aac,.ogg,.webm" hidden>
 <input type="file" id="file-hear" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.aac,.ogg,.flac,.webm" hidden>
 <input type="file" id="file-scan" accept="image/*,application/pdf,.pdf" hidden>
+<input type="file" id="file-lead" accept="image/*,application/pdf,.pdf" multiple hidden>
 
 <script src="vendor/opensheetmusicdisplay.min.js"></script>
 <script src="js/i18n.js"></script>
@@ -884,6 +1095,7 @@
 <script src="js/edit.js"></script>
 <script src="js/arrange.js"></script>
 <script src="js/scan.js"></script>
+<script src="js/leadsheet.js"></script>
 <script src="js/rhythm.js"></script>
 <script src="js/hear.js"></script>
 <script src="js/ink.js"></script>

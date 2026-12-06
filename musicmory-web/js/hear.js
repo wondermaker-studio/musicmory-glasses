@@ -42,26 +42,65 @@
     return modelPromise;
   }
 
+  // 휴대폰 앱이면 iPhone이 직접 소리를 푼다 (웹 화면이 못 여는 형식·동영상도)
+  function nativePlugin() {
+    const cap = window.Capacitor;
+    if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return null;
+    if (cap.isPluginAvailable && !cap.isPluginAvailable('MusicmoryNative')) return null;
+    return cap.registerPlugin ? cap.registerPlugin('MusicmoryNative') : (cap.Plugins && cap.Plugins.MusicmoryNative);
+  }
+  async function decodeNative(plugin, file) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    const ext = ((file.name || '').split('.').pop() || '').toLowerCase() || (/mp4|m4a|aac/.test(file.type) ? 'm4a' : /mpeg|mp3/.test(file.type) ? 'mp3' : /wav/.test(file.type) ? 'wav' : 'm4a');
+    const res = await plugin.decodeAudio({ data: btoa(bin), ext, maxSeconds: MAX_SECONDS });
+    bin = atob(res.pcm16);
+    const n = bin.length >> 1, pcm = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; pcm[i] = v / 32768; }
+    if (res.sampleRate !== SR) throw new Error('native rate ' + res.sampleRate);
+    return { pcm, seconds: n / SR, clipped: res.seconds > MAX_SECONDS + 0.5 };
+  }
+
   // 오디오 파일 → 22050Hz 모노
   async function decode(file) {
     const AC = window.AudioContext || window.webkitAudioContext;
+    let buf = null, webErr = null;
     const ctx = new AC();
-    let buf;
     try {
       buf = await ctx.decodeAudioData(await file.arrayBuffer());
     } catch (e) {
-      throw new Error('err.audioDecode');
+      webErr = e;
     } finally {
       ctx.close().catch(() => {});
     }
+    if (!buf) {
+      const plugin = nativePlugin();
+      if (!plugin) { console.warn('decodeAudioData failed', webErr); throw new Error('err.audioDecode'); }
+      try { return await decodeNative(plugin, file); } catch (e) { console.warn('native decode failed', e); throw new Error('err.audioDecodeNative'); }
+    }
     const seconds = Math.min(buf.duration, MAX_SECONDS);
-    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(seconds * SR)), SR);
-    const src = off.createBufferSource();
-    src.buffer = buf;
-    src.connect(off.destination);
-    src.start();
-    const out = await off.startRendering();
-    return { pcm: out.getChannelData(0), seconds, clipped: buf.duration > MAX_SECONDS };
+    try {
+      const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(seconds * SR)), SR);
+      const src = off.createBufferSource();
+      src.buffer = buf;
+      src.connect(off.destination);
+      src.start();
+      const out = await off.startRendering();
+      return { pcm: out.getChannelData(0), seconds, clipped: buf.duration > MAX_SECONDS };
+    } catch (e) {
+      // 표본율 바꾸기를 못 하는 기기: 직접 바꾼다 (모노로 섞고 선형 보간)
+      console.warn('OfflineAudioContext failed, resampling by hand', e);
+      const ch = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+      const ratio = buf.sampleRate / SR, n = Math.floor(seconds * SR), pcm = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const x = i * ratio, k = Math.floor(x), f = x - k;
+        let v = 0;
+        ch.forEach((c) => { v += (c[k] || 0) * (1 - f) + (c[k + 1] || 0) * f; });
+        pcm[i] = v / ch.length;
+      }
+      return { pcm, seconds, clipped: buf.duration > MAX_SECONDS };
+    }
   }
 
   // 모델을 2초 창마다 돌린다 (Basic Pitch와 같은 방식). 창마다 메모리를 바로 비우고,
@@ -70,14 +109,21 @@
   async function runModel(pcm, onProgress) {
     const model = await loadModel(), tf = window.tf;
     const total = Math.floor(pcm.length * (FPS / SR));
+    // 2초 창을 하나씩 잘라 넣는다 (곡 전체를 한 번에 그래픽 메모리에 올리지 않아 휴대폰에서도 긴 곡이 된다)
+    const nWin = Math.max(1, Math.ceil((pcm.length + OVER_LEN / 2) / STEP));
+    const windowAt = (i) => {
+      const w = new Float32Array(WIN), start = i * STEP - OVER_LEN / 2;
+      const a = Math.max(0, start), b = Math.min(pcm.length, start + WIN);
+      if (b > a) w.set(pcm.subarray(a, b), a - start);
+      return w;
+    };
     const attempt = async () => {
-      const framed = tf.tidy(() => tf.expandDims(tf.signal.frame(tf.concat1d([tf.zeros([OVER_LEN / 2], 'float32'), tf.tensor1d(pcm)]), WIN, STEP, true, 0), -1));
       const frames = [], onsets = [], contours = [];
-      try {
-        for (let i = 0; i < framed.shape[0] && frames.length < total; i++) {
-          if (onProgress) onProgress(i / framed.shape[0]);
+      {
+        for (let i = 0; i < nWin && frames.length < total; i++) {
+          if (onProgress) onProgress(i / nWin);
           const outs = tf.tidy(() => {
-            const r = model.execute(tf.slice(framed, i, 1), ['Identity_1', 'Identity_2', 'Identity']);
+            const r = model.execute(tf.tensor(windowAt(i), [1, WIN, 1]), ['Identity_1', 'Identity_2', 'Identity']);
             return r.map((t) => { const u = t.slice([0, OVER / 2, 0], [-1, t.shape[1] - OVER, -1]); return u.reshape([u.shape[0] * u.shape[1], u.shape[2]]); });
           });
           const data = await Promise.all(outs.map((t) => t.data()));
@@ -90,8 +136,6 @@
           }
           await new Promise((r) => setTimeout(r, 0));
         }
-      } finally {
-        framed.dispose();
       }
       if (onProgress) onProgress(1);
       return { frames, onsets, contours };
@@ -140,7 +184,7 @@
       const k = p - 21;
       if (k < 0 || k >= 88) return null;
       let mn = Infinity, sum = 0, c = 0;
-      for (let f = Math.max(0, Math.floor(f0)); f <= Math.min(out.frames.length - 1, Math.ceil(f1)); f++) { const v = out.frames[f][k]; mn = Math.min(mn, v); sum += v; c++; }
+      for (let f = Math.max(0, Math.floor(f0)); f <= Math.min(out.frames.length - 1, Math.ceil(f1)); f++) { if (!out.frames[f]) continue; const v = out.frames[f][k]; mn = Math.min(mn, v); sum += v; c++; }
       return c ? [mn, sum / c] : null;
     };
     notes.forEach((n) => {
@@ -155,7 +199,7 @@
           // 경계에서 거의 안 줄었고, 새 음의 '시작 세기'도 약하면 같은 음 (피아노를 다시 친 것은 시작이 세다)
           const k = n.p - 21;
           let peak = 0;
-          for (let f = Math.max(0, Math.floor(T2F(n.t)) - 2); f <= Math.min(out.onsets.length - 1, Math.ceil(T2F(n.t)) + 3); f++) peak = Math.max(peak, out.onsets[f][k] || 0);
+          for (let f = Math.max(0, Math.floor(T2F(n.t)) - 2); f <= Math.min(out.onsets.length - 1, Math.ceil(T2F(n.t)) + 3); f++) peak = Math.max(peak, (out.onsets[f] && out.onsets[f][k]) || 0);
           merge = edge && body && edge[0] > 0.55 * body[1] && peak < MERGE_PEAK ? 'join' : null;
         } else merge = n.a <= prev.a * 0.8 || prev.d < 0.2 ? 'join' : null;
         if (merge === 'late') { prev.t = n.t; prev.d = n.d; prev.a = Math.max(prev.a, n.a); return; }
@@ -338,16 +382,162 @@
   }
 
   // 전체 과정. onStage('model'|'listen'|'write', percent)
+  // 어느 단계에서 멈췄는지 알 수 있게 오류에 단계를 붙인다 (err.* 이 아닌 뜻밖의 오류만)
+  const atStage = (st) => (e) => {
+    if (e && /^err\./.test(e.message)) throw e;
+    const x = new Error((e && (e.message || e.name)) || String(e));
+    x.stage = st;
+    throw x;
+  };
   async function transcribe(file, opts, onStage) {
     const stage = (s, p) => { if (onStage) onStage(s, p); };
     stage('model', 0);
-    await loadModel();
-    const { pcm, clipped } = await decode(file);
+    const { pcm, clipped } = await decode(file).catch(atStage('decode'));
+    await loadModel().catch(atStage('model'));
     stage('listen', 0);
-    const notes = await detectNotes(pcm, (p) => stage('listen', Math.round(p * 100)));
+    const notes = await detectNotes(pcm, (p) => stage('listen', Math.round(p * 100))).catch(atStage('listen'));
     stage('write', 100);
-    return Object.assign(notesToModel(notes, Object.assign({ out: lastOutput, perc: percussive(pcm) }, opts)), { clipped });
+    let res;
+    try { res = notesToModel(notes, Object.assign({ out: lastOutput, perc: percussive(pcm) }, opts)); } catch (e) { atStage('write')(e); }
+    return Object.assign(res, { clipped });
   }
 
-  SA.hear = { setMergePeak: (v) => { MERGE_PEAK = v; }, percussive, fillGaps, decode, runModel, get lastOutput() { return lastOutput; }, transcribe, loadModel, detectNotes, dropOvertones, mergeRepeats, notesToModel, detectChords, skyline, chooseMode, texture };
+  /* ---------- 실시간 듣기: 들어오는 소리를 2초 창마다 모델에 넣어 여러 음(화음)을 바로 찾는다 ----------
+   * push(pcm22050) 로 소리를 넣고 pump() 를 부르면, 다 찬 창을 차례로 돌려 notes 를 갱신한다.
+   * 창이 다 차기 전에도(기기가 빠르면) 마지막 2초를 미리 돌려 방금 친 음까지 보여 준다(임시).
+   * notes: [{ t, d, p, a, open }]  (t·d 초, open = 아직 울리는 중) */
+  const ROWS = 172 - OVER; // 창 하나에서 쓰는 칸 수
+  const f2t = (f) => (f * HOP) / SR - WOFF * Math.floor(f / 172);
+  class Stream {
+    constructor() {
+      this.pcm = new Float32Array(SR * 60);
+      this.n = OVER_LEN / 2; // 모델과 같게 앞에 빈 소리를 둔다
+      this.next = 0;         // 다음 창의 시작 (샘플)
+      this.frames = []; this.onsets = [];
+      this.frozen = []; this.frozenUntil = 0; // 확정된 음과 그 끝 칸
+      this.notes = [];
+      this.busy = false; this.stopped = false;
+      this.ms = 0;           // 창 하나 계산에 걸린 시간 (느린 기기면 임시 계산을 건너뛴다)
+      this.dataEnd = 0;      // 계산이 끝난 소리의 끝 (초)
+      this.skipped = 0;
+      this.lastProv = 0;
+    }
+    get seconds() { return (this.n - OVER_LEN / 2) / SR; }
+    // 마이크 표본율(44100·48000 등)의 소리를 22050으로 바꿔 넣는다 (조각 사이도 끊기지 않게)
+    pushAt(x, sr) {
+      if (sr === SR) return this.push(x);
+      const ratio = sr / SR, span = Math.max(1, Math.round(ratio));
+      const prev = this.tail || new Float32Array(0);
+      const buf = new Float32Array(prev.length + x.length);
+      buf.set(prev); buf.set(x, prev.length);
+      let pos = this.phase || 0;
+      const out = [];
+      while (pos + span + 1 < buf.length) {
+        const i = Math.floor(pos), fr = pos - i;
+        let a = 0, b = 0;
+        for (let k = 0; k < span; k++) { a += buf[i + k]; b += buf[i + k + 1]; }
+        out.push((a * (1 - fr) + b * fr) / span);
+        pos += ratio;
+      }
+      const keep = Math.floor(pos);
+      this.tail = buf.slice(keep);
+      this.phase = pos - keep;
+      this.push(Float32Array.from(out));
+    }
+    push(x) {
+      if (this.n + x.length > this.pcm.length) {
+        const big = new Float32Array(Math.max(this.pcm.length * 2, this.n + x.length));
+        big.set(this.pcm.subarray(0, this.n));
+        this.pcm = big;
+      }
+      this.pcm.set(x, this.n);
+      this.n += x.length;
+    }
+    async run(start) {
+      const model = await loadModel(), tf = window.tf;
+      const slice = this.pcm.slice(start, start + WIN);
+      const t0 = performance.now();
+      const outs = tf.tidy(() => model.execute(tf.tensor(slice, [1, WIN, 1]), ['Identity_1', 'Identity_2']).map((t) => {
+        const u = t.slice([0, OVER / 2, 0], [-1, t.shape[1] - OVER, -1]);
+        return u.reshape([u.shape[0] * u.shape[1], u.shape[2]]);
+      }));
+      const data = await Promise.all(outs.map((t) => t.data()));
+      const rows = outs[0].shape[0];
+      outs.forEach((t) => t.dispose());
+      this.ms = this.ms ? this.ms * 0.7 + (performance.now() - t0) * 0.3 : performance.now() - t0;
+      const fr = [], on = [];
+      for (let k = 0; k < rows; k++) { fr.push(Array.from(data[0].subarray(k * 88, (k + 1) * 88))); on.push(Array.from(data[1].subarray(k * 88, (k + 1) * 88))); }
+      return { fr, on };
+    }
+    async pump() {
+      if (this.busy || this.stopped) return false;
+      this.busy = true;
+      let changed = false;
+      try {
+        while (!this.stopped && this.next + WIN <= this.n) {
+          // 기기가 느려 많이 밀리면 지나간 창은 건너뛴다 (빈 칸으로 채워 시간은 맞춘다)
+          const behind = Math.floor((this.n - WIN - this.next) / STEP);
+          if (behind >= 3) {
+            const skip = behind - 1;
+            for (let k = 0; k < skip * ROWS; k++) { this.frames.push(new Array(88).fill(0)); this.onsets.push(new Array(88).fill(0)); }
+            this.next += skip * STEP;
+            this.skipped += skip;
+            continue;
+          }
+          const { fr, on } = await this.run(this.next);
+          for (let k = 0; k < fr.length; k++) { this.frames.push(fr[k]); this.onsets.push(on[k]); }
+          this.next += STEP;
+          changed = false;
+          this.decode(null); // 창마다 바로 보이게
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        let prov = null;
+        // 창이 다 차지 않았어도 빠른 기기면 마지막 2초를 미리 돌린다 (방금 친 음을 바로 보이려고)
+        if (!this.stopped && this.n >= WIN && this.ms && this.ms < 400 && performance.now() - this.lastProv > 250) {
+          const start = this.n - WIN;
+          const first = Math.round((start / STEP) * ROWS);
+          if (first + ROWS > this.frames.length) {
+            const { fr, on } = await this.run(start);
+            const from = Math.max(0, this.frames.length - first);
+            prov = { fr: fr.slice(from), on: on.slice(from) };
+            this.lastProv = performance.now();
+            changed = true;
+          }
+        }
+        if (changed) this.decode(prov);
+      } finally { this.busy = false; }
+      return changed;
+    }
+    decode(prov) {
+      const L = window.BasicPitchLib;
+      const r0 = this.frozenUntil;
+      const fr = this.frames.slice(r0), on = this.onsets.slice(r0);
+      if (prov) { prov.fr.forEach((x) => fr.push(x)); prov.on.forEach((x) => on.push(x)); }
+      const end = r0 + fr.length;
+      this.dataEnd = f2t(end);
+      if (fr.length < 8) return;
+      const raw = L.outputToNotesPoly(fr, on, 0.5, 0.3, 11);
+      let notes = raw.map((n) => {
+        const a = r0 + n.startFrame, b = a + n.durationFrames;
+        return { t: f2t(a), d: f2t(b) - f2t(a), p: n.pitchMidi, a: n.amplitude, open: b >= end - 3, fa: a, fb: b };
+      }).filter((n) => n.d > 0.06 || n.open);
+      notes = mergeRepeats(dropOvertones(notes.sort((a, b) => a.t - b.t || b.p - a.p)), { frames: this.frames, onsets: this.onsets });
+      notes.forEach((n) => { n.fb = Math.max(n.fb, Math.round(T2F(n.t + n.d))); });
+      // 8초보다 오래된 부분은 확정한다 (다시 계산하지 않아 길게 들어도 빠르다)
+      let cut = end - FPS * 8;
+      if (cut - r0 > FPS * 4) {
+        let moved = true;
+        while (moved) { moved = false; notes.forEach((n) => { if (n.fa < cut && n.fb > cut) { cut = n.fa; moved = true; } }); }
+        if (cut > r0) {
+          notes.filter((n) => n.fb <= cut).forEach((n) => { n.open = false; this.frozen.push(n); });
+          notes = notes.filter((n) => n.fb > cut);
+          for (let f = r0; f < cut; f++) { this.frames[f] = null; this.onsets[f] = null; } // 메모리 비우기
+          this.frozenUntil = cut;
+        }
+      }
+      this.notes = this.frozen.concat(notes).sort((a, b) => a.t - b.t || a.p - b.p);
+    }
+  }
+
+  SA.hear = { Stream, setMergePeak: (v) => { MERGE_PEAK = v; }, percussive, fillGaps, decode, runModel, get lastOutput() { return lastOutput; }, transcribe, loadModel, detectNotes, dropOvertones, mergeRepeats, notesToModel, detectChords, skyline, chooseMode, texture };
 })();

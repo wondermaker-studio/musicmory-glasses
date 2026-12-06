@@ -1,7 +1,7 @@
 /* Musicmory app: 화면과 기능 연결 */
 (function () {
   'use strict';
-  const { core, audio, store, i18n, tools, listen, scan, edit, exporter, arrange, hear, Ink } = window.SA;
+  const { core, audio, store, i18n, tools, listen, scan, leadsheet, edit, exporter, arrange, hear, Ink } = window.SA;
   const t = i18n.t;
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
@@ -227,6 +227,7 @@
   }
 
   async function openScore(rec) {
+    if (leadsheet.isLeadSheet(rec.xml)) return openChords(rec);
     flushSync();
     player.stop();
     state.token++;
@@ -1206,7 +1207,7 @@
     $('rec-toggle').textContent = t('cr.stop');
     if (music) { // 주변 음악: 메트로놈 없이 바로 듣는다 (빠르기와 박자는 끝난 뒤 음악에서 찾는다)
       status('sing-status', 'cr.listeningMusic');
-      startLive(meter, 0);
+      if (!startPoly()) startLive(meter, 0); // 여러 음 실시간 화면이 안 되는 기기면 한 가락 화면으로
       return;
     }
     status('sing-status', 'cr.counting');
@@ -1298,6 +1299,7 @@
     if (state.xml && recTarget().mode !== 'new') L.setKey(scoreKey());
     live = { L, timer: 0, drawn: '', drawing: false, lastDraw: 0, meter };
     $('live').hidden = false;
+    $('poly').hidden = true; $('live-sheet').parentElement.hidden = false; $('live-note').parentElement.hidden = false;
     $('live-note').textContent = '–';
     $('live-sheet').textContent = '';
     if (!liveOsmd) {
@@ -1357,10 +1359,136 @@
     if (live) live.drawing = false;
   }
   function stopLive(keep) {
+    stopPoly(keep);
     if (!live) return;
     clearInterval(live.timer);
     live = null;
     if (!keep) $('live').hidden = true;
+  }
+
+  /* ---------- 들리는 음악 실시간 악보 (여러 음·화음) ----------
+   * 마이크 소리를 Basic Pitch에 2초씩 넣어 찾은 음을 큰보표(높은음·낮은음자리표)에 시간 순으로 바로 찍고,
+   * 아래 건반에 지금 울리는 음을 켠다. 멈추면 전체를 다시 들어 박자에 맞춘 악보를 연다. */
+  let poly = null;
+  const LETTER = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6], SHARP = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
+  const diaOf = (m) => (Math.floor(m / 12) - 1) * 7 + LETTER[mod(m, 12)];
+  function polyCanvas(el, cssH) {
+    const dpr = Math.min(3, window.devicePixelRatio || 1), w = el.clientWidth || 360;
+    if (el.width !== Math.round(w * dpr) || el.height !== Math.round(cssH * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(cssH * dpr); }
+    const g = el.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { g, w, h: cssH };
+  }
+  // now: 화면 오른쪽 끝의 시각(초). notes: [{t, d, p, open}]
+  function drawPoly(notes, now) {
+    const ink = '#23362F', faint = '#9AA59F', hot = '#7B5CFF';
+    const { g, w, h } = polyCanvas($('poly-staff'), 222);
+    g.clearRect(0, 0, w, h);
+    const gap = 9, tBot = 78, bBot = 166; // 높은음자리표 맨 아래 줄(E4), 낮은음자리표 맨 아래 줄(G2)
+    const yT = (d) => tBot - (d - 30) * (gap / 2), yB = (d) => bBot - (d - 18) * (gap / 2);
+    const left = 46, right = w - 10, pps = Math.max(70, Math.min(140, w / 4.2));
+    g.strokeStyle = faint; g.lineWidth = 1;
+    for (let k = 0; k < 5; k++) {
+      [tBot - k * gap, bBot - k * gap].forEach((y) => { g.beginPath(); g.moveTo(8, y + 0.5); g.lineTo(w - 6, y + 0.5); g.stroke(); });
+    }
+    g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(8.5, tBot - 4 * gap); g.lineTo(8.5, bBot); g.stroke();
+    g.fillStyle = ink;
+    g.textBaseline = 'alphabetic';
+    g.font = '50px "Bravura","Noto Music","Apple Symbols","Segoe UI Symbol",serif';
+    g.fillText('\u{1D11E}', 12, tBot + 9);
+    g.font = '33px "Bravura","Noto Music","Apple Symbols","Segoe UI Symbol",serif';
+    g.fillText('\u{1D122}', 13, bBot - 3 * gap + 2);
+    // 박자 대신 1초마다 흐린 세로줄
+    g.strokeStyle = 'rgba(35,54,47,0.08)';
+    for (let s = Math.ceil(now - (right - left) / pps); s <= now; s++) {
+      const x = right - (now - s) * pps;
+      if (x < left) continue;
+      g.beginPath(); g.moveTo(x + 0.5, tBot - 4 * gap); g.lineTo(x + 0.5, bBot); g.stroke();
+    }
+    g.save();
+    g.beginPath(); g.rect(left - 14, 0, w - left + 14, h); g.clip();
+    notes.forEach((n) => {
+      const x = right - (now - n.t) * pps;
+      const x2 = right - (now - (n.open ? now : n.t + n.d)) * pps;
+      if (x2 < left - 20 || x > w + 10) return;
+      const d = diaOf(n.p), treble = n.p >= 60, y = treble ? yT(d) : yB(d);
+      const live = n.open || now - (n.t + n.d) < 0.15;
+      // 덧줄
+      g.strokeStyle = faint; g.lineWidth = 1;
+      const ledgers = [];
+      if (treble) { for (let L = 28; L >= d; L -= 2) ledgers.push(yT(L)); for (let L = 40; L <= d; L += 2) ledgers.push(yT(L)); }
+      else { for (let L = 16; L >= d; L -= 2) ledgers.push(yB(L)); for (let L = 28; L <= d; L += 2) ledgers.push(yB(L)); }
+      ledgers.forEach((ly) => { g.beginPath(); g.moveTo(x - 9, ly + 0.5); g.lineTo(x + 9, ly + 0.5); g.stroke(); });
+      // 길이: 음표 뒤로 흐린 띠
+      g.fillStyle = live ? 'rgba(123,92,255,0.22)' : 'rgba(35,54,47,0.12)';
+      if (x2 - x > 8) g.fillRect(x + 4, y - 2.5, x2 - x - 4, 5);
+      g.fillStyle = live ? hot : ink;
+      g.beginPath(); g.ellipse(x, y, gap * 0.62, gap * 0.45, -0.35, 0, Math.PI * 2); g.fill();
+      if (SHARP[mod(n.p, 12)]) { g.font = '600 14px system-ui, sans-serif'; g.fillText('♯', x - 17, y + 5); }
+    });
+    g.restore();
+    // 건반: 지금 울리는 음
+    const k = polyCanvas($('poly-keys'), 58), kg = k.g;
+    const wide = k.w >= 700, lo = wide ? 21 : 36, hi = wide ? 108 : 96;
+    const whites = [];
+    for (let m = lo; m <= hi; m++) if (!SHARP[mod(m, 12)]) whites.push(m);
+    const kw = k.w / whites.length;
+    const on = new Set(notes.filter((n) => n.open || (n.t <= now + 0.05 && n.t + n.d >= now - 0.25)).map((n) => n.p));
+    kg.clearRect(0, 0, k.w, k.h);
+    whites.forEach((m, i) => {
+      kg.fillStyle = on.has(m) ? hot : '#FFFFFF';
+      kg.fillRect(i * kw + 0.5, 0, kw - 1, k.h - 1);
+      kg.strokeStyle = '#C9CEC8'; kg.strokeRect(i * kw + 0.5, 0.5, kw - 1, k.h - 1.5);
+    });
+    let wi = 0;
+    for (let m = lo; m <= hi; m++) {
+      if (!SHARP[mod(m, 12)]) { wi++; continue; }
+      kg.fillStyle = on.has(m) ? hot : '#1F2623';
+      kg.fillRect(wi * kw - kw * 0.32, 0, kw * 0.64, k.h * 0.6);
+    }
+    // 가운데 도 표시
+    const ci = whites.indexOf(60);
+    if (ci >= 0) { kg.fillStyle = '#9AA59F'; kg.beginPath(); kg.arc(ci * kw + kw / 2, k.h - 8, 2.2, 0, Math.PI * 2); kg.fill(); }
+  }
+  function startPoly() {
+    stopPoly();
+    if (!recorder.analyser || !hear.Stream) return false;
+    const S = new hear.Stream();
+    poly = { S, raf: 0, ready: false, warned: false };
+    $('poly').hidden = false;
+    $('live').hidden = false;
+    $('live-sheet').parentElement.hidden = true;
+    $('live-note').parentElement.hidden = true;
+    $('poly-count').textContent = t('poly.loading');
+    hear.loadModel().then(() => { if (poly && poly.S === S) poly.ready = true; }).catch(() => {});
+    const tapped = recorder.tap((x, sr) => {
+      if (!poly || poly.S !== S) return;
+      S.pushAt(x, sr);
+      if (poly.ready) S.pump().catch((e) => console.warn('live listen', e));
+    });
+    if (!tapped) { stopPoly(); return false; }
+    const frame = () => {
+      if (!poly || poly.S !== S) return;
+      const sec = S.seconds;
+      $('poly-time').textContent = Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
+      if (poly.ready) $('poly-count').textContent = t('poly.notes', { n: S.notes.length });
+      if (S.skipped && !poly.warned) { poly.warned = true; toast(t('poly.slow'), 4000); }
+      // 소리가 들어오고 모델이 계산하는 시간만큼 조금 늦게 보인다
+      const lag = S.ms && S.ms < 400 ? 0.35 : Math.max(0.35, sec - S.dataEnd);
+      drawPoly(S.notes, Math.max(0, sec - lag));
+      poly.raf = requestAnimationFrame(frame);
+    };
+    frame();
+    return true;
+  }
+  function stopPoly(keep) {
+    if (!poly) return;
+    cancelAnimationFrame(poly.raf);
+    poly.S.stopped = true;
+    recorder.untap();
+    poly = null;
+    if (!keep) { $('poly').hidden = true; $('live-sheet').parentElement.hidden = false; $('live-note').parentElement.hidden = false; }
   }
 
   async function finishRecording() {
@@ -1491,8 +1619,19 @@
         : t('hr.done', { what: t('hr.' + res.mode), n: res.notes, bpm: res.bpm, time: res.beats + '/' + res.beatType }), 6000);
     } catch (e) {
       console.error(e);
-      status('sing-status', e && /^err\./.test(e.message) ? e.message : 'hr.fail');
+      hearFail('sing-status', e);
     }
+  }
+  // 오디오 → 악보가 실패했을 때: 아는 오류는 그 설명을, 모르는 오류는 어느 단계에서 무엇 때문인지 보여 준다 (알려 주면 고칠 수 있게)
+  function hearFail(id, e) {
+    const m = e && e.message;
+    if (m && /^err\./.test(m)) return status(id, m);
+    if (e && e.stage) {
+      const mem = /memory|allocat|out of|OOM|texture/i.test(m || '');
+      if (mem) return status(id, 'err.audioMemory');
+      return status(id, 'hr.failAt', { stage: t('hr.stage' + e.stage[0].toUpperCase() + e.stage.slice(1)), msg: String(m || '').slice(0, 160) });
+    }
+    status(id, 'hr.fail');
   }
 
   // 오디오 파일(피아노, 노래, 밴드 곡) → 악보. mode: 'auto' | 'lead' | 'piano' | 'melody'
@@ -1523,7 +1662,7 @@
       toast(t('hr.done', { what: t('hr.' + res.mode), n: res.notes, bpm: res.bpm, time: res.beats + '/' + res.beatType }) + (res.clipped ? ' ' + t('hr.clipped') : ''), 6000);
     } catch (e) {
       console.error(e);
-      status('hear-status', e && /^err\./.test(e.message) ? e.message : 'hr.fail');
+      hearFail('hear-status', e);
     } finally {
       hearing = false;
     }
@@ -1531,40 +1670,77 @@
 
   /* ---------- 내 녹음 목록: 듣기, 다시 악보로, 파일로 저장, 지우기 ---------- */
   const fmtSec = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  const dayKey = (ms) => { const d = new Date(ms || 0); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function dayName(ms) {
+    const d = new Date(ms || 0), now = new Date();
+    const k = dayKey(ms);
+    if (k === dayKey(now.getTime())) return t('rc.today');
+    if (k === dayKey(now.getTime() - 86400000)) return t('rc.yesterday');
+    try { return d.toLocaleDateString(i18n.locale, { year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric', month: 'long', day: 'numeric', weekday: 'short' }); } catch (e) { return k; }
+  }
+  const recsOpenDays = new Set();
   async function refreshRecs() {
-    const ul = $('recs-list');
+    const box = $('recs-list');
     let list = [];
     try { list = await store.recordings.list(); } catch (e) { /* 저장소를 못 쓰면 빈 목록 */ }
-    ul.textContent = '';
+    box.textContent = '';
     $('recs-empty').hidden = list.length > 0;
-    list.forEach((r) => {
-      const li = document.createElement('li');
-      const nm = document.createElement('div');
-      nm.className = 'rn';
-      const b = document.createElement('b');
-      b.textContent = r.name;
+    const total = list.reduce((a, r) => a + (r.seconds || 0), 0);
+    $('lib-recs-count').textContent = list.length ? t('rc.count', { n: list.length, time: fmtSec(total) }) : t('rc.empty');
+    $('lib-recs-peek').textContent = list.slice(0, 2).map((r) => r.name).join(' · ');
+    // 날짜별 폴더 (최근 날짜가 위, 가장 최근 날짜는 열어 둔다)
+    const days = new Map();
+    list.forEach((r) => { const k = dayKey(r.date); if (!days.has(k)) days.set(k, []); days.get(k).push(r); });
+    let first = true;
+    days.forEach((recs, k) => {
+      const det = document.createElement('details');
+      det.className = 'day';
+      det.dataset.day = k;
+      det.open = first || recsOpenDays.has(k);
+      first = false;
+      det.addEventListener('toggle', () => { if (det.open) recsOpenDays.add(k); else recsOpenDays.delete(k); });
+      const sum = document.createElement('summary');
+      const nm = document.createElement('span');
+      nm.textContent = dayName(recs[0].date);
       const sm = document.createElement('small');
-      sm.textContent = fmtSec(r.seconds || 0) + ' · ' + Math.max(1, Math.round(r.size / 1024)) + ' KB';
-      nm.append(b, sm);
-      li.appendChild(nm);
-      const btn = (key, fn, cls) => {
-        const x = document.createElement('button');
-        x.type = 'button';
-        x.className = 'btn' + (cls ? ' ' + cls : '');
-        x.textContent = t(key);
-        x.addEventListener('click', fn);
-        li.appendChild(x);
-      };
-      btn('rc.play', () => playRec(r.id));
-      btn('rc.score', () => rescoreRec(r.id), 'primary');
-      btn('rc.save', () => saveRec(r.id));
-      btn('rc.delete', async () => {
-        if (!confirm(t('rc.confirmDelete', { name: r.name }))) return;
-        await store.recordings.remove(r.id);
-        refreshRecs();
-      });
-      ul.appendChild(li);
+      sm.textContent = t('rc.count', { n: recs.length, time: fmtSec(recs.reduce((a, r) => a + (r.seconds || 0), 0)) });
+      sum.append(nm, sm);
+      const ul = document.createElement('ul');
+      ul.className = 'recs';
+      recs.forEach((r) => ul.appendChild(recRow(r)));
+      det.append(sum, ul);
+      box.appendChild(det);
     });
+  }
+  function recRow(r) {
+    const li = document.createElement('li');
+    const nm = document.createElement('div');
+    nm.className = 'rn';
+    const b = document.createElement('b');
+    b.textContent = r.name;
+    const sm = document.createElement('small');
+    let tm = '';
+    try { tm = new Date(r.date).toLocaleTimeString(i18n.locale, { hour: 'numeric', minute: '2-digit' }) + ' · '; } catch (e) { /* 시간 없이 */ }
+    sm.textContent = tm + fmtSec(r.seconds || 0) + ' · ' + Math.max(1, Math.round(r.size / 1024)) + ' KB';
+    nm.append(b, sm);
+    li.appendChild(nm);
+    const btn = (key, fn, cls) => {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'btn' + (cls ? ' ' + cls : '');
+      x.textContent = t(key);
+      x.addEventListener('click', fn);
+      li.appendChild(x);
+    };
+    btn('rc.play', () => playRec(r.id));
+    btn('rc.score', () => rescoreRec(r.id), 'primary');
+    btn('rc.save', () => saveRec(r.id));
+    btn('rc.delete', async () => {
+      if (!confirm(t('rc.confirmDelete', { name: r.name }))) return;
+      await store.recordings.remove(r.id);
+      refreshRecs();
+    });
+    return li;
   }
   async function recFile(id) {
     const r = await store.recordings.get(id);
@@ -1589,6 +1765,7 @@
     const x = await recFile(id);
     if (!x) return;
     const target = recTarget();
+    location.hash = '#create'; // 진행 상황은 만들기 화면에 보인다
     if (x.r.kind === 'music') return musicToScore(x.file, target);
     return singToScore(x.file, x.r.opts || undefined, target);
   }
@@ -1875,6 +2052,295 @@
     }
   }
 
+  /* ---------- 가사·코드 악보 (리드시트) ---------- */
+  // PDF·스크린샷에서 가사와 코드를 읽어 정리한 악보. 보관함에는 일반 악보와 같은 자리에 저장한다.
+  const cs = { rec: null, size: 18, saveTimer: 0, tap: false, pick: null, partLock: 0 };
+  try { cs.size = Math.max(13, Math.min(34, parseInt(localStorage.getItem('sf-cs-size'), 10) || 18)); } catch (e) { /* 기본 크기 */ }
+  async function leadFiles(files) {
+    files = Array.from(files || []).filter(Boolean);
+    if (!files.length) return;
+    location.hash = '#create';
+    status('ls-status', 'ls.reading', { d: 1, n: files.length });
+    try {
+      const res = await leadsheet.read(files, (d, n) => status('ls-status', 'ls.reading', { d: Math.min(d + 1, n), n }));
+      status('ls-status', '');
+      // 코드가 하나도 없으면 오선 악보일 가능성이 크다: 미리보기(Claude)에서는 음표까지 읽는 스캔으로
+      if (!res.chordLines && inArtifact && files.length === 1) return scanFile(files[0]);
+      const title = leadsheet.parse(res.text).meta.title || t('ls.untitled');
+      const rec = { id: null, title, xml: leadsheet.wrap(res.text), transpose: 0, type: 'chords' };
+      if (!backend && backendPromise) await backendPromise;
+      if (backend) { try { rec.id = await backend.save(rec); } catch (e) { console.error(e); } }
+      await openChords(rec);
+      toast(res.chordLines ? t('ls.done', { c: res.chordLines, l: res.lyricLines }) : t('ls.noChords'), 6000);
+    } catch (e) {
+      console.error(e);
+      const m = e && e.message;
+      // 오선 악보만 있는 그림: 미리보기(Claude)에서는 음표까지 읽는 스캔으로 넘긴다
+      if (m === 'err.noText' && inArtifact && files.length === 1) { status('ls-status', ''); return scanFile(files[0]); }
+      status('ls-status', m && /^err\./.test(m) ? m : 'ls.fail');
+    }
+  }
+  async function openChords(rec) {
+    flushSync();
+    player.stop();
+    clearTimeout(cs.saveTimer);
+    cs.rec = { id: rec.id || null, title: rec.title || '', text: leadsheet.unwrap(rec.xml), transpose: rec.transpose || 0 };
+    $('cs-edit').hidden = true;
+    $('cs-gl').hidden = true;
+    $('cs-body').hidden = false;
+    cs.tap = false;
+    closeChordPicker();
+    window.scrollTo(0, 0);
+    if (location.hash !== '#chords') location.hash = '#chords';
+    route();
+    renderChords();
+    renderLibrary();
+  }
+  function renderChords() {
+    const r = cs.rec;
+    if (!r) return;
+    const { meta } = leadsheet.parse(r.text);
+    const key = meta.key || leadsheet.guessKey(r.text);
+    $('cs-title').textContent = meta.title || r.title || t('ls.untitled');
+    const bits = [];
+    if (meta.artist) bits.push(meta.artist);
+    if (key) bits.push(t('ls.keyIs', { k: leadsheet.transposeKey(key, r.transpose) }) + (r.transpose ? ' (' + t('ls.orig', { k: key }) + ')' : ''));
+    if (meta.capo) bits.push('Capo ' + meta.capo);
+    $('cs-meta').textContent = bits.join(' · ');
+    $('cs-key').textContent = r.transpose ? (r.transpose > 0 ? '+' : '') + r.transpose + (key ? ' · ' + leadsheet.transposeKey(key, r.transpose) : '') : key || '0';
+    const body = $('cs-body');
+    body.style.setProperty('--cs-size', cs.size + 'px');
+    body.classList.toggle('tap', !!cs.tap);
+    body.textContent = '';
+    body.appendChild(leadsheet.render(r.text, { transpose: r.transpose, tap: !!cs.tap }));
+    $('cs-tap-btn').setAttribute('aria-pressed', cs.tap ? 'true' : 'false');
+    $('cs-tap-hint').hidden = !cs.tap;
+    // 파트 막대: 누르면 그 파트로
+    const bar = $('cs-parts');
+    const parts = leadsheet.partsOf(r.text);
+    bar.textContent = '';
+    bar.hidden = parts.length < 2;
+    parts.forEach((p, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.dataset.part = String(i);
+      b.setAttribute('aria-pressed', 'false');
+      b.title = p.name;
+      if (p.short) { const s = document.createElement('b'); s.textContent = p.short; b.appendChild(s); }
+      b.appendChild(document.createTextNode(p.name));
+      bar.appendChild(b);
+    });
+    chordsPartNow();
+  }
+  function chordsGoPart(i) {
+    const sec = document.getElementById('cs-part-' + i);
+    if (!sec) return;
+    cs.partLock = Date.now();
+    markPart(i);
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function markPart(i) {
+    const bar = $('cs-parts');
+    let on = null;
+    bar.querySelectorAll('.chip').forEach((c) => { const v = c.dataset.part === String(i); c.setAttribute('aria-pressed', v ? 'true' : 'false'); if (v) on = c; });
+    if (on && on.scrollIntoView && bar.scrollWidth > bar.clientWidth) {
+      const x = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
+      bar.scrollLeft = Math.max(0, x);
+    }
+  }
+  // 지금 화면 위쪽에 있는 파트를 막대에 표시
+  function chordsPartNow() {
+    if ($('view-chords').hidden || $('cs-parts').hidden) return;
+    if (cs.partLock && Date.now() - cs.partLock < 900) return;
+    const line = $('cs-parts').getBoundingClientRect().bottom + 12;
+    let cur = 0;
+    document.querySelectorAll('#cs-body .cs-sec[data-part]').forEach((sec) => { if (sec.getBoundingClientRect().top <= line) cur = +sec.dataset.part; });
+    markPart(cur);
+  }
+  function chordsTap(on) {
+    cs.tap = on === undefined ? !cs.tap : !!on;
+    if (cs.tap) chordsEdit(false);
+    closeChordPicker();
+    renderChords();
+  }
+
+  /* 코드 고르기: 가사 글자(넣기)나 이미 있는 코드(바꾸기·지우기)를 눌렀을 때 */
+  const CP_ROOTS = ['C', 'C#', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const CP_QUALS = ['', 'm', '7', 'maj7', 'm7', 'sus4', 'sus2', 'add9', '6', '9', 'dim', 'aug', 'm7b5'];
+  function chordsFlats() { const r = cs.rec; const { meta } = leadsheet.parse(r.text); return leadsheet.prefersFlats(meta.key || leadsheet.guessKey(r.text), r.transpose, r.text); }
+  function cpParse(v) {
+    const m = /^([A-G](?:#|b)?)([^/]*)(?:\/([A-G](?:#|b)?))?$/.exec(v.trim());
+    return m ? { root: m[1], qual: m[2], bass: m[3] || '' } : { root: '', qual: '', bass: '' };
+  }
+  function cpSet(v, typed) {
+    if (!typed) $('cp-text').value = v;
+    const c = cpParse(v);
+    const mark = (id, val) => $(id).querySelectorAll('.chip[data-v]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === val ? 'true' : 'false'));
+    mark('cp-root', c.root); mark('cp-qual', c.root ? c.qual : '\u0000'); mark('cp-bass', c.root ? c.bass : '\u0000');
+    $('cp-recent').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.chord === v ? 'true' : 'false'));
+  }
+  function cpRow(id, label, vals, fn, show) {
+    const row = $(id);
+    row.textContent = '';
+    const lab = document.createElement('span');
+    lab.className = 'lab';
+    lab.textContent = label;
+    row.appendChild(lab);
+    vals.forEach((v) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.dataset.v = v;
+      b.textContent = show ? show(v) : v;
+      b.addEventListener('click', () => fn(v));
+      row.appendChild(b);
+    });
+  }
+  function openChordPicker(target) {
+    const r = cs.rec;
+    cs.pick = target;
+    const flats = chordsFlats();
+    const shown = target.chord ? leadsheet.transposeChord(target.chord, r.transpose, flats) : '';
+    // 최근(이 곡에서 쓴) 코드
+    const rec = $('cp-recent');
+    rec.textContent = '';
+    const used = leadsheet.chordsUsed(r.text).slice(0, 12);
+    if (used.length) {
+      const lab = document.createElement('span'); lab.className = 'lab'; lab.textContent = t('ls.recent'); rec.appendChild(lab);
+      used.forEach((ch) => {
+        const v = leadsheet.transposeChord(ch, r.transpose, flats);
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'chip'; b.dataset.chord = v; b.textContent = v;
+        b.addEventListener('click', () => { cpSet(v); chordPickOk(); });
+        rec.appendChild(b);
+      });
+    }
+    const cur = () => cpParse($('cp-text').value);
+    cpRow('cp-root', t('ls.root'), CP_ROOTS, (v) => { const c = cur(); cpSet(v + c.qual + (c.bass ? '/' + c.bass : '')); });
+    cpRow('cp-qual', t('ls.quality'), CP_QUALS, (v) => { const c = cur(); if (c.root) cpSet(c.root + v + (c.bass ? '/' + c.bass : '')); }, (v) => v || 'maj');
+    cpRow('cp-bass', t('ls.bass'), [''].concat(CP_ROOTS), (v) => { const c = cur(); if (c.root) cpSet(c.root + c.qual + (v ? '/' + v : '')); }, (v) => (v ? '/' + v : '–'));
+    cpSet(shown);
+    $('cp-del').hidden = !target.chord;
+    $('cs-pick').hidden = false;
+  }
+  function closeChordPicker() { $('cs-pick').hidden = true; cs.pick = null; }
+  function chordPickApply(chord) {
+    const r = cs.rec, p = cs.pick;
+    if (!r || !p) return;
+    // 화면에 보이는 조(조옮김한 것)로 고른 코드를 원래 조로 되돌려 저장한다
+    const orig = chord ? leadsheet.transposeChord(chord, -r.transpose, leadsheet.prefersFlats(leadsheet.parse(r.text).meta.key || leadsheet.guessKey(r.text), 0, r.text)) : '';
+    r.text = p.chord !== undefined && p.at !== undefined ? leadsheet.replaceChord(r.text, p.l, p.at, p.len, orig) : leadsheet.setChordAt(r.text, p.l, p.c, orig);
+    closeChordPicker();
+    const y = window.scrollY;
+    renderChords();
+    window.scrollTo(0, y);
+    clearTimeout(cs.saveTimer);
+    cs.saveTimer = setTimeout(() => saveChords(true), 600);
+  }
+  function chordPickOk() {
+    const v = $('cp-text').value.trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+    if (!v) return chordPickApply('');
+    if (!leadsheet.isChord(v)) { toast(t('ls.badChord', { c: v }), 3500); return; }
+    chordPickApply(v);
+  }
+  function chordsBodyClick(e) {
+    if (!cs.tap) return;
+    const ch = e.target.closest('.cs-ch[data-chord]');
+    if (ch) return openChordPicker({ l: +ch.dataset.l, at: +ch.dataset.at, len: +ch.dataset.len, chord: ch.dataset.chord });
+    const el = e.target.closest('i[data-c], .cs-add');
+    if (el) {
+      // 그 글자에 이미 코드가 붙어 있으면 바꾸기로
+      const seg = el.closest('.cs-seg');
+      const c0 = seg && seg.querySelector('.cs-ch[data-chord]');
+      const first = seg && seg.querySelector('i[data-c]');
+      if (c0 && first === el) return openChordPicker({ l: +c0.dataset.l, at: +c0.dataset.at, len: +c0.dataset.len, chord: c0.dataset.chord });
+      openChordPicker({ l: +el.dataset.l, c: +el.dataset.c });
+    }
+  }
+  // 새로 쓰기: 빈 틀로 시작해 편집 화면을 연다
+  async function newLeadSheet() {
+    const text = t('ls.template').replace(/\\n/g, '\n') + '\n';
+    await openChords({ id: null, title: '', xml: leadsheet.wrap(text), transpose: 0 });
+    chordsEdit(true);
+  }
+  function editInsertPart(name) {
+    const ta = $('cs-text');
+    const v = ta.value, pos = ta.selectionStart || 0;
+    // 같은 종류가 이미 있으면 번호를 붙인다 (Verse 2, Chorus 2…)
+    let label = name;
+    if (name === 'Verse') {
+      const n = (v.match(/^#\s*Verse\b/gim) || []).length;
+      label = 'Verse ' + (n + 1);
+    }
+    const lineStart = v.lastIndexOf('\n', pos - 1) + 1;
+    const ins = (lineStart > 0 && v[lineStart - 2] !== '\n' ? '\n' : '') + '# ' + label + '\n';
+    ta.value = v.slice(0, lineStart) + ins + v.slice(lineStart);
+    const at = lineStart + ins.length;
+    ta.setSelectionRange(at, at);
+    ta.focus();
+  }
+  function editAutoParts() {
+    const ta = $('cs-text');
+    // 이미 붙은 파트 이름을 지우고 다시 나눈다
+    const bare = ta.value.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n');
+    const out = leadsheet.autoParts(bare);
+    if (out === bare) { toast(t('ls.autoNone'), 4000); return; }
+    ta.value = out;
+    toast(t('ls.autoDone', { n: leadsheet.partsOf(out).length }), 3500);
+  }
+  function chordsRecord() {
+    const r = cs.rec;
+    return { id: r.id || undefined, title: leadsheet.parse(r.text).meta.title || r.title, xml: leadsheet.wrap(r.text), transpose: r.transpose, type: 'chords' };
+  }
+  async function saveChords(full) {
+    const r = cs.rec;
+    if (!r) return;
+    if (!backend && backendPromise) await backendPromise;
+    if (!backend) return;
+    try {
+      if (full || !r.id) r.id = await backend.save(chordsRecord());
+      else await backend.patch(r.id, { transpose: r.transpose });
+    } catch (e) { console.error(e); toast(t('toast.saveFail')); }
+  }
+  function chordsTranspose(d) {
+    const r = cs.rec;
+    if (!r) return;
+    r.transpose = Math.max(-11, Math.min(11, r.transpose + d));
+    renderChords();
+    clearTimeout(cs.saveTimer);
+    cs.saveTimer = setTimeout(() => saveChords(false), 800);
+  }
+  function chordsSize(d) {
+    cs.size = Math.max(13, Math.min(34, cs.size + d));
+    try { localStorage.setItem('sf-cs-size', String(cs.size)); } catch (e) { /* 이번만 */ }
+    renderChords();
+  }
+  function chordsEdit(open) {
+    if (open && cs.tap) { cs.tap = false; closeChordPicker(); renderChords(); }
+    $('cs-edit').hidden = !open;
+    $('cs-body').hidden = !!open;
+    $('cs-parts').hidden = !!open || $('cs-parts').childElementCount < 2;
+    if (open) { $('cs-text').value = cs.rec.text; $('cs-text').focus(); }
+  }
+  async function chordsSaveEdit() {
+    cs.rec.text = $('cs-text').value.replace(/\s+$/, '') + '\n';
+    chordsEdit(false);
+    renderChords();
+    await saveChords(true);
+    toast(t('ls.saved'));
+  }
+  async function chordsGlasses() {
+    const r = cs.rec;
+    try {
+      const url = await glassesLink({ t: leadsheet.parse(r.text).meta.title || r.title, c: r.text, k: r.transpose });
+      $('cs-gl-link').value = url;
+      $('cs-gl-open').href = url;
+      $('cs-gl').hidden = false;
+      $('cs-gl').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } catch (e) { toast(e.message, 4000); }
+  }
+
   /* ---------- 파일 열기 ---------- */
   // 파일에 적힌 글자 인코딩(UTF-16, Shift_JIS, EUC-KR, GBK 등)을 따라 읽는다. 여러 나라 말 가사가 깨지지 않게.
   function decodeText(buffer) {
@@ -1895,7 +2361,7 @@
     const ext = (name.split('.').pop() || '').toLowerCase();
     const base = name.replace(/\.[^.]+$/, '');
     try {
-      if (ext === 'pdf' || /^image\//.test(file.type) || ['png', 'jpg', 'jpeg', 'heic', 'webp', 'gif', 'bmp'].includes(ext)) return await scanFile(file);
+      if (ext === 'pdf' || /^image\//.test(file.type) || ['png', 'jpg', 'jpeg', 'heic', 'webp', 'gif', 'bmp'].includes(ext)) return await leadFiles([file]);
       if (/^audio\//.test(file.type) || ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'].includes(ext)) return await hearFile(file, 'auto');
       const buffer = await file.arrayBuffer();
       let xml, generated = false;
@@ -1923,8 +2389,28 @@
   }
   // 여러 파일을 한꺼번에 넣으면 차례로 보관함에 들어간다 (마지막 것이 열린 채로 남는다).
   async function importFiles(files) {
-    for (const f of Array.from(files || [])) await importFile(f);
+    const list = Array.from(files || []);
+    // 그림 여러 장(한 곡의 스크린샷)은 한 곡의 가사·코드 악보로 합친다
+    const pics = list.filter((f) => /^image\//.test(f.type) || /\.(png|jpe?g|heic|webp|gif|bmp)$/i.test(f.name || ''));
+    if (pics.length > 1) await leadFiles(pics);
+    for (const f of list) if (pics.length < 2 || !pics.includes(f)) await importFile(f);
   }
+
+  // 보관함 안의 '내 녹음' 폴더: 누르면 녹음 목록이 열리고, '‹ 보관함'으로 돌아온다
+  // 보관함 폴더: null(첫 화면) | 'scores' | 'leads' | 'recs' | 'shared'
+  let libFolder = null;
+  const LIB_PANELS = { scores: 'lib-scores', leads: 'lib-leads', recs: 'lib-recs', shared: 'lib-shared' };
+  function openFolder(name) {
+    libFolder = LIB_PANELS[name] ? name : null;
+    $('lib-main').hidden = !!libFolder;
+    document.querySelector('#view-library .libhead').hidden = !!libFolder && libFolder !== 'scores';
+    Object.keys(LIB_PANELS).forEach((k) => { $(LIB_PANELS[k]).hidden = k !== libFolder; });
+    if (libFolder !== 'recs') { const au = $('recs-audio'); au.pause(); au.hidden = true; }
+    if (libFolder === 'recs') refreshRecs();
+    window.scrollTo(0, 0);
+  }
+  function openRecsFolder(open) { openFolder(open ? 'recs' : null); }
+
 
   /* ---------- 보관함, 공유 ---------- */
   function libRow(item, opts) {
@@ -1969,34 +2455,45 @@
     if (!backend) modeEl.textContent = t(libStatus === 'starting' ? 'lib.checking' : 'lib.none');
     else if (backend.mode === 'cloud') modeEl.textContent = libStatus === 'slow' ? t('lib.slow') : libStatus === 'error' ? t('lib.error') : t('lib.cloud') + (libStatus === 'cached' ? ' ' + t('lib.cached') : '');
     else modeEl.textContent = t('lib.local');
-    const ul = $('lib-list');
-    ul.textContent = '';
-    const list = libList.slice().sort((a, b) => b.updatedAt - a.updatedAt);
-    ul.hidden = !list.length;
-    $('lib-empty').hidden = !!list.length;
-    list.forEach((item) => {
-      const bits = [];
-      if (item.transpose) bits.push(t('lib.tr', { v: signed(item.transpose) }));
-      if (item.bpm) bits.push(t('lib.tempo', { v: item.bpm }));
-      if (item.updatedAt) bits.push(when(item.updatedAt));
-      ul.appendChild(libRow(item, {
-        current: item.id === state.id, detail: bits.join(' · '),
-        open: async () => {
-          try {
-            const rec = await backend.load(item.id);
-            showScore();
-            await openScore(rec);
-          } catch (e) { console.error(e); toast(errText(e, 'toast.loadFail')); }
-        },
-        remove: async () => { await backend.remove(item.id); if (state.id === item.id) state.id = null; },
-      }).li);
-    });
+    const all = libList.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+    const fill = (ulId, emptyId, list, countId, peekId) => {
+      const ul = $(ulId);
+      ul.textContent = '';
+      ul.hidden = !list.length;
+      $(emptyId).hidden = !!list.length;
+      $(countId).textContent = t('lib.nItems', { n: list.length });
+      $(peekId).textContent = list.slice(0, 2).map((x) => x.title || t('untitled')).join(' · ');
+      list.forEach((item) => {
+        const bits = [];
+        if (item.transpose) bits.push(t('lib.tr', { v: signed(item.transpose) }));
+        if (item.bpm) bits.push(t('lib.tempo', { v: item.bpm }));
+        if (item.updatedAt) bits.push(when(item.updatedAt));
+        ul.appendChild(libRow(item, {
+          current: item.type === 'chords' ? !!(cs.rec && cs.rec.id === item.id && location.hash === '#chords') : item.id === state.id && location.hash !== '#chords', detail: bits.join(' · '),
+          open: async () => {
+            try {
+              const rec = await backend.load(item.id);
+              if (leadsheet.isLeadSheet(rec.xml)) return openChords(rec);
+              showScore();
+              await openScore(rec);
+            } catch (e) { console.error(e); toast(errText(e, 'toast.loadFail')); }
+          },
+          remove: async () => { await backend.remove(item.id); if (state.id === item.id) state.id = null; },
+        }).li);
+      });
+    };
+    fill('lib-list', 'lib-empty', all.filter((x) => x.type !== 'chords'), 'lib-scores-count', 'lib-scores-peek');
+    fill('lead-list', 'lead-empty', all.filter((x) => x.type === 'chords'), 'lib-leads-count', 'lib-leads-peek');
     renderShared();
   }
 
   function renderShared() {
     const has = !!(backend && backend.shared);
     $('shared-wrap').hidden = !has;
+    $('lib-shared-li').hidden = !has;
+    if (!has && libFolder === 'shared') openFolder(null);
+    $('lib-shared-count').textContent = t('lib.nItems', { n: has ? sharedList.length : 0 });
+    $('lib-shared-peek').textContent = has ? sharedList.slice().sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 2).map((x) => x.title || t('untitled')).join(' · ') : '';
     const ul = $('shared-list');
     ul.textContent = '';
     const list = has ? sharedList.slice().sort((a, b) => b.updatedAt - a.updatedAt) : [];
@@ -2009,6 +2506,7 @@
         open: async () => {
           try {
             const rec = await backend.shared.load(item.id);
+            if (leadsheet.isLeadSheet(rec.xml)) return openChords(Object.assign(rec, { id: null }));
             showScore();
             await openScore(Object.assign(rec, { id: null })); // 내 사본으로 열린다. 고치면 내 보관함에 따로 저장된다.
           } catch (e) { console.error(e); toast(errText(e, 'toast.loadFail')); }
@@ -2045,8 +2543,8 @@
     if (!inApp && location.protocol === 'https:' && !/(^|\.)claude\.ai$|claudeusercontent|anthropic|^localhost$/.test(location.hostname)) return new URL('glasses/', location.href).href;
     return GLASSES_HOME;
   }
-  async function glassesLink() {
-    const payload = JSON.stringify({
+  async function glassesLink(obj) {
+    const payload = JSON.stringify(obj || {
       t: state.title || '', x: state.currentXml || state.xml, b: state.bpm || undefined, k: 0,
       s: (state.sections || []).map((x) => ({ name: x.name, from: x.from, to: x.to })),
     });
@@ -2066,8 +2564,8 @@
     ['panel-lyrics', 'panel-voice', 'panel-listen'].forEach((id) => { if ($(id)) $(id).hidden = true; });
     $('panel-glasses').hidden = false;
   }
-  async function copyGlassesLink() {
-    const box = $('gl-link');
+  async function copyGlassesLink(e, id) {
+    const box = $(id || 'gl-link');
     try {
       await navigator.clipboard.writeText(box.value);
     } catch (e) {
@@ -2486,7 +2984,7 @@
   }
 
   /* ---------- 화면 전환 ---------- */
-  const TABS = ['score', 'create', 'tuner', 'library'];
+  const TABS = ['score', 'create', 'tuner', 'library', 'chords'];
   let lastWidth = 0;
   let layoutTimer = 0;
 
@@ -2509,8 +3007,9 @@
     const name = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'score';
     TABS.forEach((tab) => {
       $('view-' + tab).hidden = tab !== name;
+      if (tab === 'chords') return; // 가사·코드 악보 화면은 보관함 탭 아래에 있다
       const link = document.querySelector('.tabs a[data-tab="' + tab + '"]');
-      if (tab === name) link.setAttribute('aria-current', 'page');
+      if (tab === name || (tab === 'library' && name === 'chords')) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     });
     $('transport').hidden = name !== 'score';
@@ -2519,7 +3018,9 @@
     if (name !== 'score') { player.pause(); toggleMixer(false); toggleSecPanel(false); stopListen(); }
     if (name !== 'score' && sf.open) openSingFix(false);
     if (name !== 'create' && recorder.active && !sf.rec) abortRecording();
-    if (name === 'create') { syncRecTarget(); refreshRecs(); }
+    if (name === 'create') syncRecTarget();
+    if (name === 'library') refreshRecs();
+    else if (libFolder) openFolder(null);
     if (name !== 'tuner') {
       if (tuner.running) { tuner.stop(); tunerTexts(); }
       refTone.stop();
@@ -2534,6 +3035,9 @@
   function bind() {
     ['btn-open', 'btn-open2', 'btn-open3'].forEach((id) => $(id).addEventListener('click', () => $('file').click()));
     $('btn-sample').addEventListener('click', () => { showScore(); openSample(); });
+    document.querySelectorAll('#lib-folders .stack').forEach((b) => b.addEventListener('click', () => openFolder(b.dataset.folder)));
+    document.querySelectorAll('#view-library .lib-back').forEach((b) => b.addEventListener('click', () => openFolder(null)));
+    $('lib-leads-new').addEventListener('click', newLeadSheet);
     $('file').addEventListener('change', (e) => {
       const files = Array.from(e.target.files || []);
       e.target.value = '';
@@ -2823,12 +3327,38 @@
     $('file-audio').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) singToScore(f, undefined, recTarget()); });
     $('hear-pick').addEventListener('click', () => $('file-hear').click());
     $('file-hear').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) hearFile(f); });
+    $('ls-pick').addEventListener('click', () => $('file-lead').click());
+    $('file-lead').addEventListener('change', (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; if (fs.length) leadFiles(fs); });
+    $('cs-back').addEventListener('click', () => { location.hash = '#library'; });
+    $('cs-down').addEventListener('click', () => chordsTranspose(-1));
+    $('cs-up').addEventListener('click', () => chordsTranspose(1));
+    $('cs-small').addEventListener('click', () => chordsSize(-2));
+    $('cs-big').addEventListener('click', () => chordsSize(2));
+    $('cs-edit-btn').addEventListener('click', () => chordsEdit($('cs-edit').hidden));
+    $('cs-save').addEventListener('click', chordsSaveEdit);
+    $('cs-cancel').addEventListener('click', () => chordsEdit(false));
+    $('cs-glasses').addEventListener('click', chordsGlasses);
+    $('cs-tap-btn').addEventListener('click', () => chordsTap());
+    $('cs-body').addEventListener('click', chordsBodyClick);
+    $('cs-parts').addEventListener('click', (e) => { const b = e.target.closest('.chip[data-part]'); if (b) chordsGoPart(+b.dataset.part); });
+    document.addEventListener('scroll', () => { if (cs.rec) requestAnimationFrame(chordsPartNow); }, { passive: true, capture: true });
+    $('cp-ok').addEventListener('click', chordPickOk);
+    $('cp-del').addEventListener('click', () => chordPickApply(''));
+    $('cp-cancel').addEventListener('click', closeChordPicker);
+    $('cp-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); chordPickOk(); } else if (e.key === 'Escape') closeChordPicker(); });
+    $('cp-text').addEventListener('input', () => cpSet($('cp-text').value.trim(), true));
+    $('ls-new').addEventListener('click', newLeadSheet);
+    $('cs-ins').addEventListener('click', (e) => { const b = e.target.closest('[data-part]'); if (b) editInsertPart(b.dataset.part); });
+    $('cs-auto').addEventListener('click', editAutoParts);
+    $('cs-gl-copy').addEventListener('click', (e) => copyGlassesLink(e, 'cs-gl-link'));
+    $('cs-gl-close').addEventListener('click', () => { $('cs-gl').hidden = true; });
+    $('scan-card').hidden = !inArtifact; // 오선 악보의 음표까지 읽는 스캔은 Claude가 있는 미리보기에서만
     $('scan-pick').addEventListener('click', () => $('file-scan').click());
     $('file-scan').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) scanFile(f); });
     document.addEventListener('paste', (e) => {
       if (typing(e)) return;
       const f = e.clipboardData && Array.from(e.clipboardData.files || []).find((x) => /^image\//.test(x.type));
-      if (f) { e.preventDefault(); scanFile(f); }
+      if (f) { e.preventDefault(); leadFiles([f]); }
     });
 
     // 튜너
@@ -2972,7 +3502,7 @@
   })();
 
   window.SA.app = {
-    state, prefs, player, tuner, glassesLink, ink, follower, hearFile, removeClicks, get listenStats() { return listenStats; }, applyXml, singToScore, scanFile, importFile, importFiles, exportData, makeExport, openScore, flushSync, keyNow,
+    get polyStream() { return poly && poly.S; }, get chordSheet() { return cs.rec; }, leadFiles, openChords, state, prefs, player, tuner, glassesLink, ink, follower, hearFile, removeClicks, get listenStats() { return listenStats; }, applyXml, singToScore, scanFile, importFile, importFiles, exportData, makeExport, openScore, flushSync, keyNow,
     transcribeSung, barBox: (n) => barBoxes().get(n), get singFix() { return { open: sf.open, from: sf.from, to: sf.to, rec: !!sf.rec, bar: sf.rec ? sf.rec.bar : 0 }; },
     get timeline() { return tl; }, get osmd() { return osmd; }, get step() { return step; }, get backend() { return backend; },
   };
